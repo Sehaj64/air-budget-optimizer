@@ -35,3 +35,26 @@ def test_streamlit_chatbot_handles_senior_asthma_voice_query():
     assert len(at.chat_message) >= 3
     last_msg = at.chat_message[-1].markdown[0].value
     assert "1:00 PM" in last_msg or "inhaler" in last_msg.lower()
+
+
+def test_individual_swap_updates_only_its_own_dose():
+    at = AppTest.from_file(APP_PATH, default_timeout=20).run()
+    run_swap = at.checkbox(key="chk-swap-run")
+    # The reference run's checkbox reports the modeled savings for that activity.
+    savings = int(run_swap.label.split("(−")[1].split(" µg)")[0])
+    run_swap.check().run()
+    assert not at.exception
+    expected = 1270 - savings
+    assert f"{expected:,} µg" in " ".join(m.value for m in at.markdown)
+    assert not at.checkbox(key="chk-swap-commute").value
+    at.checkbox(key="chk-swap-run").uncheck().run()
+    assert not at.session_state["swaps_applied"]
+    assert "1,270 µg" in " ".join(m.value for m in at.markdown)
+
+
+def test_hosted_coach_key_stays_out_of_password_widget(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-only-placeholder")
+    at = AppTest.from_file(APP_PATH, default_timeout=20).run()
+    assert not at.exception
+    field = next(widget for widget in at.text_input if widget.label == "Gemini API Key")
+    assert field.value == ""
