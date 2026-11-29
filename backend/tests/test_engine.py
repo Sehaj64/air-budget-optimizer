@@ -125,6 +125,10 @@ def test_senior_asthma_open_window_daytime_swap():
     senior = get_persona_schedules()["senior"]
     result = evaluate_daily_air_budget(senior["blocks"], delhi.hourly, senior["dailyBudgetTargetUg"])
     assert any(s.activityId == "day-home" for s in result.swapOptions)
+    clinic_swap = next((s for s in result.swapOptions if s.activityId == "clinic"), None)
+    assert clinic_swap is not None
+    assert clinic_swap.swapType == "reschedule"
+    assert 12.0 <= clinic_swap.suggestedStartHour <= 15.0
     assert result.optimizedDoseUg < result.baselineDoseUg
 
 

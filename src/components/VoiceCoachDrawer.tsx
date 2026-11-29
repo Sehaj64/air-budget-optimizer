@@ -19,7 +19,7 @@ interface CoachTurn {
 const SAMPLE_PROMPTS = [
   'Kya main shaam ko balcony khol sakta hoon?',
   'When is the safest time for my run today?',
-  'How many cigarettes is my exposure equal to?',
+  'What should a senior with asthma do today?',
   'क्या मैं बाहर दौड़ सकता हूँ?',
 ];
 
@@ -266,8 +266,30 @@ export const VoiceCoachDrawer: React.FC<VoiceCoachDrawerProps> = ({
         </button>
       </form>
 
-      {/* Response History (Latest on top) */}
-      {turns.length > 0 && (
+      {/* Response History (Latest on top, or initial welcome card) */}
+      {turns.length === 0 ? (
+        <div
+          style={{
+            borderLeft: '3px solid var(--accent)',
+            background: 'var(--surface)',
+            padding: '12px 14px',
+            borderRadius: '0 8px 8px 0',
+            fontSize: 13.5,
+            color: 'var(--ink2)',
+          }}
+        >
+          <div style={{ fontWeight: 600, color: 'var(--ink)', marginBottom: 4 }}>
+            Hi! I am your grounded AirBudget Assistant for {context.cityName}.
+          </div>
+          <div>
+            Today&apos;s {context.personaName} plan can drop exposure from{' '}
+            <strong className="mono">{context.baselineDoseUg} µg</strong> to{' '}
+            <strong className="mono">{context.optimizedDoseUg} µg</strong> (−{context.savingsPercent}%),
+            centered on the <strong className="mono">{context.cleanestWindow.label}</strong> window.
+            Tap a question above or press <strong>Mic</strong> to ask in English, Hindi, or Hinglish.
+          </div>
+        </div>
+      ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {turns.map((turn, tIdx) => (
             <div

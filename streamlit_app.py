@@ -213,6 +213,70 @@ def _speak_browser_tts(text: str, lang: str) -> None:
     )
 
 
+def _render_voice_mic_widget() -> None:
+    """Browser Web Speech API microphone button that captures spoken EN/HI/Hinglish and reloads with ?voice_q=..."""
+    components.html(
+        """
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-family:system-ui,-apple-system,sans-serif;">
+          <button id="micBtn" type="button" style="
+            background:#0f172a;color:#ffffff;border:none;border-radius:8px;
+            padding:6px 12px;font-size:12.5px;font-weight:600;cursor:pointer;
+            display:inline-flex;align-items:center;gap:6px;
+          ">
+            🎙️ Speak Question (Voice)
+          </button>
+          <span id="micStatus" style="font-size:12px;color:#475569;"></span>
+        </div>
+        <script>
+          const micBtn = document.getElementById('micBtn');
+          const micStatus = document.getElementById('micStatus');
+          const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (!SpeechRec) {
+            micBtn.style.display = 'none';
+            micStatus.textContent = 'Type your question below (Voice Mic works in Chrome/Edge).';
+          } else {
+            micBtn.addEventListener('click', () => {
+              const rec = new SpeechRec();
+              rec.lang = 'en-IN';
+              rec.interimResults = false;
+              rec.maxAlternatives = 1;
+              micBtn.disabled = true;
+              micBtn.textContent = '🔴 Listening...';
+              micStatus.textContent = 'Speak in English, Hindi, or Hinglish...';
+              rec.onresult = (event) => {
+                const transcript = event.results?.[0]?.[0]?.transcript || '';
+                if (!transcript) return;
+                micStatus.textContent = 'Heard: "' + transcript + '"';
+                try {
+                  const u = new URL(window.parent.location.href);
+                  u.searchParams.set('voice_q', transcript);
+                  window.parent.location.assign(u.toString());
+                  return;
+                } catch (e) {}
+                try {
+                  const u = new URL(window.top.location.href);
+                  u.searchParams.set('voice_q', transcript);
+                  window.top.location.assign(u.toString());
+                } catch (e) {}
+              };
+              rec.onerror = () => {
+                micBtn.disabled = false;
+                micBtn.textContent = '🎙️ Speak Question (Voice)';
+                micStatus.textContent = 'Mic error or permission denied — type below instead.';
+              };
+              rec.onend = () => {
+                micBtn.disabled = false;
+                micBtn.textContent = '🎙️ Speak Question (Voice)';
+              };
+              rec.start();
+            });
+          }
+        </script>
+        """,
+        height=40,
+    )
+
+
 def _render_gps_locator_button() -> None:
     """
     Browser-native GPS geolocation button with automatic browser-IP fallback.
@@ -331,13 +395,30 @@ if "last_synced" not in st.session_state:
     st.session_state.last_synced = None
 if "handled_qp_key" not in st.session_state:
     st.session_state.handled_qp_key = None
+if "handled_voice_q" not in st.session_state:
+    st.session_state.handled_voice_q = None
 if "coach_history" not in st.session_state:
     st.session_state.coach_history = []
+if "pending_coach_q" not in st.session_state:
+    st.session_state.pending_coach_q = None
+if "home_room_preset" not in st.session_state:
+    st.session_state.home_room_preset = "bedroom"
+if "home_purifier_tier" not in st.session_state:
+    st.session_state.home_purifier_tier = "hepa"
+if "home_area_sqft" not in st.session_state:
+    st.session_state.home_area_sqft = 120.0
+if "home_ceiling_ft" not in st.session_state:
+    st.session_state.home_ceiling_ft = 9.5
 if "tour_step" not in st.session_state:
     st.session_state.tour_step = None
 
-# Handle live ?lat=...&lon=... URL query params from GPS / IP detector
+# Handle live ?lat=...&lon=... and ?voice_q=... URL query params
 qp = st.query_params
+if "voice_q" in qp:
+    vq = str(qp["voice_q"]).strip()
+    if vq and st.session_state.handled_voice_q != vq:
+        st.session_state.handled_voice_q = vq
+        st.session_state.pending_coach_q = vq
 if "lat" in qp and "lon" in qp:
     try:
         q_lat = float(qp["lat"])
@@ -555,39 +636,7 @@ if st.session_state.tour_step is not None:
                         st.session_state.tour_step = next_step
                         st.session_state.swaps_applied = next_step >= 2
                         if next_step == 3:
-                            ctx_tour = CoachContextPayload(
-                                cityName=active_location_name,
-                                personaName=persona_map[st.session_state.persona_id]["name"],
-                                baselineDoseUg=budget_result.baselineDoseUg,
-                                optimizedDoseUg=budget_result.optimizedDoseUg,
-                                savingsUg=budget_result.savingsUg,
-                                savingsPercent=budget_result.savingsPercent,
-                                dailyBudgetTargetUg=budget_result.dailyBudgetTargetUg,
-                                isAllDaySevere=budget_result.isAllDaySevere,
-                                cleanestWindow=budget_result.cleanestWindow,
-                                peakHour=budget_result.peakHour,
-                                homeVentWindowLabel="1:00 PM – 1:30 PM",
-                                purifierSummary="12.5 ACH (HEPA)",
-                                swapOptions=[
-                                    CoachContextSwap(
-                                        activityId=s.activityId,
-                                        activityTitle=s.activityTitle,
-                                        suggestedHourLabel=format_hour_label(s.suggestedStartHour),
-                                        maskAction=PROTECTION_LABELS[s.suggestedProtectionMode],
-                                        estimatedSavingsUg=s.estimatedSavingsUg,
-                                        plainReason=s.plainReason,
-                                    )
-                                    for s in budget_result.swapOptions
-                                ],
-                            )
-                            tour_reply = ask_gemini_coach(
-                                "Kya main shaam ko balcony khol sakta hoon?",
-                                ctx_tour,
-                                gemini_key_input or None,
-                            )
-                            st.session_state.coach_history = [
-                                {"q": "Kya main shaam ko balcony khol sakta hoon?", "r": tour_reply}
-                            ] + st.session_state.coach_history[:2]
+                            st.session_state.pending_coach_q = "Kya main shaam ko balcony khol sakta hoon?"
                         st.rerun()
                 else:
                     if st.button("Done ✓", type="primary", width="stretch"):
@@ -731,17 +780,77 @@ with hero_right:
 
 st.divider()
 
-# Main interactive tabs
-tab_charts, tab_schedule, tab_coach, tab_home_alerts, tab_map, tab_arch = st.tabs(
-    [
-        "📈 24h Curve & Budget Trajectory",
-        "🗓️ Daily Schedule & Formula Math",
-        "🎙️ Grounded Multilingual Voice Coach",
-        "🏠 Home Advisor & Phone .ICS Alerts",
-        "🗺️ Live Location Telemetry & Map",
-        "🛡️ Google AI & Prompt Guardrails",
-    ]
+# Evaluate Home Advisor up front so Chatbot Assistant always has live room/ventilation context
+defaults_map = {"bedroom": (120.0, 9.5), "living": (280.0, 10.0), "studio": (450.0, 10.0)}
+if st.session_state.home_room_preset in defaults_map:
+    eff_area, eff_ceil = defaults_map[st.session_state.home_room_preset]
+else:
+    eff_area = float(st.session_state.home_area_sqft)
+    eff_ceil = float(st.session_state.home_ceiling_ft)
+
+home_config = HomeAdvisorConfig(
+    roomPreset=st.session_state.home_room_preset,
+    areaSqFt=eff_area,
+    ceilingFt=eff_ceil,
+    purifierTier=st.session_state.home_purifier_tier,
 )
+home_result = evaluate_home_advisor(home_config, active_hourly)
+
+coach_ctx = CoachContextPayload(
+    cityName=active_location_name,
+    personaName=persona_map[st.session_state.persona_id]["name"],
+    baselineDoseUg=budget_result.baselineDoseUg,
+    optimizedDoseUg=budget_result.optimizedDoseUg,
+    savingsUg=budget_result.savingsUg,
+    savingsPercent=budget_result.savingsPercent,
+    dailyBudgetTargetUg=budget_result.dailyBudgetTargetUg,
+    isAllDaySevere=budget_result.isAllDaySevere,
+    cleanestWindow=budget_result.cleanestWindow,
+    peakHour=budget_result.peakHour,
+    homeVentWindowLabel=home_result.safestVentWindow.label,
+    purifierSummary=f"{home_result.achPurifier} ACH ({st.session_state.home_purifier_tier.upper()})",
+    swapOptions=[
+        CoachContextSwap(
+            activityId=s.activityId,
+            activityTitle=s.activityTitle,
+            suggestedHourLabel=format_hour_label(s.suggestedStartHour),
+            maskAction=PROTECTION_LABELS[s.suggestedProtectionMode],
+            estimatedSavingsUg=s.estimatedSavingsUg,
+            plainReason=s.plainReason,
+        )
+        for s in budget_result.swapOptions
+    ],
+)
+
+# 2-Column Main Workspace: Left = Charts/Schedule/Home/Map/Guardrails, Right = Always-Visible Assistant Chatbot
+ws_left, ws_right = st.columns([1.35, 0.95], gap="large")
+
+with ws_left:
+    # Practical Senior Asthma Care Playbook (shown automatically when Senior persona is active)
+    if st.session_state.persona_id == "senior":
+        with st.container(border=True):
+            sc_l, sc_r = st.columns([2.6, 1.2])
+            sc_l.markdown("#### 🩺 Senior Parent with Asthma — Practical Daily Care Playbook")
+            if sc_r.button("💬 Ask Coach Senior Tips", width="stretch"):
+                st.session_state.pending_coach_q = "What should a senior with asthma do today?"
+                st.rerun()
+            st.markdown(
+                f"""
+                - **Midday Sunshine Walk & Clinic (`{budget_result.cleanestWindow.label}` · `{budget_result.cleanestWindow.avgPm25} µg/m³`):** Avoid cold 7:00 AM smog and 6:00 PM peak ({budget_result.peakHour.pm25} µg/m³); shift walks and temple/clinic errands to warmer midday dispersion.
+                - **Breathable Mask Rule:** Tight N95s can feel suffocating for seniors over 45 min — prefer the midday clean window or switch to **indoor hallway stretching & pranayama** when AQI spikes.
+                - **Zero-Hardware Home Triggers:** Switch from dry broom sweeping to **wet mopping**, skip agarbatti/dhoop/mosquito coils while windows are sealed, and keep reliever inhaler + warm water ready before stepping out.
+                """
+            )
+
+    tab_charts, tab_schedule, tab_home_alerts, tab_map, tab_arch = st.tabs(
+        [
+            "📈 24h Curve & Budget",
+            "🗓️ Schedule & Math",
+            "🏠 Home Advisor & .ICS",
+            "🗺️ Live Telemetry & Map",
+            "🛡️ Google AI Guardrails",
+        ]
+    )
 
 with tab_charts:
     chart_mode = st.radio(
@@ -993,9 +1102,11 @@ with tab_home_alerts:
     ha_col, alert_col = st.columns(2)
     with ha_col:
         st.subheader("Zero-Hardware Home Advisor")
-        room_preset: RoomPresetId = st.selectbox(
+        room_opts: list[RoomPresetId] = ["bedroom", "living", "studio", "custom"]
+        room_preset = st.selectbox(
             "Room Preset",
-            options=["bedroom", "living", "studio", "custom"],
+            options=room_opts,
+            index=room_opts.index(st.session_state.home_room_preset),
             format_func=lambda r: {
                 "bedroom": "Bedroom (120 sq ft)",
                 "living": "Living Room (280 sq ft)",
@@ -1003,28 +1114,33 @@ with tab_home_alerts:
                 "custom": "Custom Area",
             }[r],
         )
-        defaults = {"bedroom": (120.0, 9.5), "living": (280.0, 10.0), "studio": (450.0, 10.0), "custom": (160.0, 9.5)}
-        area_sq_ft, ceiling_ft = defaults[room_preset]
+        if room_preset != st.session_state.home_room_preset:
+            st.session_state.home_room_preset = room_preset
+            st.rerun()
+
         if room_preset == "custom":
             rc1, rc2 = st.columns(2)
-            area_sq_ft = rc1.number_input("Area (sq ft)", min_value=50.0, max_value=3000.0, value=160.0)
-            ceiling_ft = rc2.number_input("Ceiling Height (ft)", min_value=7.0, max_value=18.0, value=9.5)
-        purifier_tier: PurifierTier = st.selectbox(
+            new_area = rc1.number_input("Area (sq ft)", min_value=50.0, max_value=3000.0, value=float(st.session_state.home_area_sqft))
+            new_ceil = rc2.number_input("Ceiling Height (ft)", min_value=7.0, max_value=18.0, value=float(st.session_state.home_ceiling_ft))
+            if new_area != st.session_state.home_area_sqft or new_ceil != st.session_state.home_ceiling_ft:
+                st.session_state.home_area_sqft = new_area
+                st.session_state.home_ceiling_ft = new_ceil
+                st.rerun()
+
+        purifier_opts: list[PurifierTier] = ["hepa", "basic", "none"]
+        purifier_tier = st.selectbox(
             "Purifier Tier",
-            options=["hepa", "basic", "none"],
+            options=purifier_opts,
+            index=purifier_opts.index(st.session_state.home_purifier_tier),
             format_func=lambda p: {
                 "none": "No Purifier",
                 "basic": "Basic (CADR 200 m³/h)",
                 "hepa": "HEPA (CADR 400 m³/h)",
             }[p],
         )
-        home_config = HomeAdvisorConfig(
-            roomPreset=room_preset,
-            areaSqFt=area_sq_ft,
-            ceilingFt=ceiling_ft,
-            purifierTier=purifier_tier,
-        )
-        home_result = evaluate_home_advisor(home_config, active_hourly)
+        if purifier_tier != st.session_state.home_purifier_tier:
+            st.session_state.home_purifier_tier = purifier_tier
+            st.rerun()
 
         m1, m2, m3 = st.columns(3)
         m1.metric("30-Min Vent Window", home_result.safestVentWindow.label, f"~{home_result.safestVentWindow.avgPm25} µg/m³")
@@ -1073,92 +1189,6 @@ with tab_home_alerts:
             mime="text/calendar",
             width="stretch",
         )
-
-# Voice Coach Tab
-with tab_coach:
-    st.subheader("Grounded Multilingual Voice & Schedule Coach")
-    st.caption("Ask in English, Hindi, or Hinglish — cites only pre-computed JSON numbers (zero LLM arithmetic).")
-
-    coach_ctx = CoachContextPayload(
-        cityName=active_location_name,
-        personaName=persona_map[st.session_state.persona_id]["name"],
-        baselineDoseUg=budget_result.baselineDoseUg,
-        optimizedDoseUg=budget_result.optimizedDoseUg,
-        savingsUg=budget_result.savingsUg,
-        savingsPercent=budget_result.savingsPercent,
-        dailyBudgetTargetUg=budget_result.dailyBudgetTargetUg,
-        isAllDaySevere=budget_result.isAllDaySevere,
-        cleanestWindow=budget_result.cleanestWindow,
-        peakHour=budget_result.peakHour,
-        homeVentWindowLabel=home_result.safestVentWindow.label,
-        purifierSummary=f"{home_result.achPurifier} ACH ({purifier_tier.upper()})",
-        swapOptions=[
-            CoachContextSwap(
-                activityId=s.activityId,
-                activityTitle=s.activityTitle,
-                suggestedHourLabel=format_hour_label(s.suggestedStartHour),
-                maskAction=PROTECTION_LABELS[s.suggestedProtectionMode],
-                estimatedSavingsUg=s.estimatedSavingsUg,
-                plainReason=s.plainReason,
-            )
-            for s in budget_result.swapOptions
-        ],
-    )
-
-    sample_prompts = [
-        "Kya main shaam ko balcony khol sakta hoon?",
-        "When is the safest time for my run today?",
-        "How many cigarettes is my exposure equal to?",
-        "क्या मैं बाहर दौड़ सकता हूँ?",
-    ]
-    chip_cols = st.columns(len(sample_prompts))
-    selected_chip_q = None
-    for idx, prompt in enumerate(sample_prompts):
-        if chip_cols[idx].button(prompt, key=f"chip-{idx}", width="stretch"):
-            selected_chip_q = prompt
-
-    with st.form("coach_form"):
-        fc1, fc2 = st.columns([4, 1])
-        user_q = fc1.text_input(
-            "Ask a question",
-            value=selected_chip_q or "Kya main shaam ko balcony khol sakta hoon?",
-            label_visibility="collapsed",
-        )
-        ask_clicked = fc2.form_submit_button("Ask Coach", type="primary", width="stretch")
-
-    tts_on = st.checkbox("Speak response aloud in browser (Web Speech API)", value=True)
-
-    query_to_run = selected_chip_q or (user_q if ask_clicked else None)
-    if query_to_run and query_to_run.strip():
-        reply = ask_gemini_coach(query_to_run.strip(), coach_ctx, gemini_key_input or None)
-        st.session_state.coach_history = [{"q": query_to_run.strip(), "r": reply}] + st.session_state.coach_history[:2]
-        if tts_on:
-            _speak_browser_tts(reply.spokenReply, reply.language)
-
-    for turn in st.session_state.coach_history:
-        rep = turn["r"]
-        lang_label = {"hi": "Hindi", "hinglish": "Hinglish", "en": "English"}[rep.language]
-        src_label = "Gemini Structured JSON" if rep.source == "gemini" else "Grounded Deterministic"
-        st.markdown(
-            f"""
-            <div class="coach-card">
-              <div style="font-size:12px;color:#475569;margin-bottom:4px;">
-                <em>“{turn['q']}”</em> &nbsp;·&nbsp; <span class="air-pill">{lang_label}</span>
-                <span class="air-pill amber">{src_label}</span>
-              </div>
-              <div style="font-size:15px;font-weight:600;color:#0f172a;margin-bottom:6px;">
-                {rep.spokenReply}
-              </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        for pt in rep.summaryPoints:
-            st.write(f"• {pt}")
-        st.caption("Cited from JSON: " + " | ".join(rep.groundedNumbersCited))
-
-    with st.expander("Inspect Pre-Computed JSON Passed to Coach (Zero LLM Arithmetic)"):
-        st.json(coach_ctx.model_dump())
 
 # Live Location Telemetry & Map Tab
 with tab_map:
@@ -1238,3 +1268,80 @@ with tab_arch:
         st.json(COACH_RESPONSE_SCHEMA)
         st.markdown("**Live Pre-Computed Context Passed to Coach:**")
         st.json(coach_ctx.model_dump())
+
+# Always-Visible Right Column: Conversational Assistant Chatbot
+with ws_right:
+    with st.container(border=True):
+        ch_head_l, ch_head_r = st.columns([2.2, 1])
+        ch_head_l.markdown("### 💬 AirBudget Assistant Chatbot")
+        if ch_head_r.button("Clear Chat", width="stretch"):
+            st.session_state.coach_history = []
+            st.session_state.pending_coach_q = None
+            st.rerun()
+
+        st.caption("Talk or type in **English, Hindi, or Hinglish** — cites only verified numbers from your schedule.")
+
+        _render_voice_mic_widget()
+        tts_on = st.checkbox("🔊 Speak replies aloud (Voice Output)", value=True)
+
+        # Quick prompt chips (2x2 clean grid)
+        quick_prompts = [
+            "Kya main shaam ko balcony khol sakta hoon?",
+            "When is the safest time for my run today?",
+            "What should a senior with asthma do today?",
+            "क्या मैं बाहर दौड़ सकता हूँ?",
+        ]
+        q_row1 = st.columns(2)
+        q_row2 = st.columns(2)
+        q_cols = q_row1 + q_row2
+        for idx, qp_text in enumerate(quick_prompts):
+            if q_cols[idx].button(qp_text, key=f"qchat-{idx}", width="stretch"):
+                st.session_state.pending_coach_q = qp_text
+
+        # Chat input form right inside the panel
+        with st.form("coach_chat_form", clear_on_submit=True):
+            fc1, fc2 = st.columns([3.2, 1])
+            typed_q = fc1.text_input(
+                "Ask assistant",
+                placeholder="Ask anything (e.g. balcony, mask, run, senior asthma)...",
+                label_visibility="collapsed",
+            )
+            send_clicked = fc2.form_submit_button("Send", type="primary", width="stretch")
+
+        if send_clicked and typed_q.strip():
+            st.session_state.pending_coach_q = typed_q.strip()
+
+        # Execute pending question (from form, chip, voice mic, or senior playbook button)
+        if st.session_state.pending_coach_q:
+            q_run = st.session_state.pending_coach_q
+            st.session_state.pending_coach_q = None
+            reply = ask_gemini_coach(q_run, coach_ctx, gemini_key_input or None)
+            st.session_state.coach_history.append({"q": q_run, "r": reply})
+            st.session_state.coach_history = st.session_state.coach_history[-6:]
+            if tts_on:
+                _speak_browser_tts(reply.spokenReply, reply.language)
+
+        # Initial greeting bubble (always visible so chatbot is unmistakable on first load)
+        with st.chat_message("assistant"):
+            st.markdown(
+                f"Namaste! I'm your grounded **AirBudget Assistant** for **{active_location_name}** "
+                f"(*{persona_map[st.session_state.persona_id]['name']}*).\n\n"
+                f"• **Today's budget:** `{budget_result.baselineDoseUg} µg` → **`{budget_result.optimizedDoseUg} µg`** (`−{budget_result.savingsPercent}%`)\n"
+                f"• **Cleanest window:** `{budget_result.cleanestWindow.label}` (`{budget_result.cleanestWindow.avgPm25} µg/m³`)"
+            )
+
+        # Conversation thread (oldest to newest like a real chat)
+        for turn in st.session_state.coach_history:
+            with st.chat_message("user"):
+                st.write(turn["q"])
+            rep = turn["r"]
+            lang_label = {"hi": "Hindi", "hinglish": "Hinglish", "en": "English"}[rep.language]
+            src_label = "Gemini JSON" if rep.source == "gemini" else "Grounded Engine"
+            with st.chat_message("assistant"):
+                st.markdown(f"**{rep.spokenReply}**")
+                for pt in rep.summaryPoints:
+                    st.markdown(f"- {pt}")
+                st.caption(f"{lang_label} · {src_label} · Cited: " + " | ".join(rep.groundedNumbersCited))
+
+        with st.expander("Inspect Pre-Computed JSON Context"):
+            st.json(coach_ctx.model_dump())

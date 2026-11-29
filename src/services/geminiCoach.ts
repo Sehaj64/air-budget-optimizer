@@ -66,6 +66,7 @@ export function buildDeterministicGroundedReply(
   const asksRunOrOutdoor = /(run|walk|exercise|jog|daud|bahar|outdoor|दौड़|टहल)/i.test(lower);
   const asksMaskOrCommute = /(mask|n95|commute|ride|helmet|bike|scooter|मास्क)/i.test(lower);
   const asksHealthOrCig = /(cig|smoke|health|lungs|bad|danger|सिगरेट|नुकसान|phephde)/i.test(lower);
+  const asksSeniorOrAsthma = /(senior|asthma|parent|elder|mummy|papa|dadi|nana|inhaler|breathing|सांस|दमा|बुजुर्ग)/i.test(lower);
 
   const baseCigs = (ctx.baselineDoseUg / 440).toFixed(1);
   const optCigs = (ctx.optimizedDoseUg / 440).toFixed(1);
@@ -77,6 +78,8 @@ export function buildDeterministicGroundedReply(
   if (lang === 'hi') {
     if (ctx.isAllDaySevere) {
       spokenReply = `आज ${ctx.cityName} में पूरे दिन हवा बेहद खराब है, हर घंटे PM2.5 250 से ऊपर है। खिड़की न खोलें और बाहर दौड़ने के बजाय घर के अंदर ही व्यायाम करें, इससे आपकी रोज़ की खपत ${ctx.baselineDoseUg} से घटकर ${ctx.optimizedDoseUg} माइक्रोग्राम रह जाएगी।`;
+    } else if (asksSeniorOrAsthma) {
+      spokenReply = `बुजुर्गों और अस्थमा में सुबह और शाम ${ctx.peakHour.label} (${ctx.peakHour.pm25} µg/m³) पर बाहर न निकलें और इनहेलर पास रखें। धूप वाले ${ctx.cleanestWindow.label} (${ctx.cleanestWindow.avgPm25} µg/m³) समय में सैर या क्लिनिक जाएं, इससे दैनिक लोड ${ctx.baselineDoseUg} से घटकर ${ctx.optimizedDoseUg} माइक्रोग्राम रह जाता है।`;
     } else if (asksHealthOrCig) {
       spokenReply = `${ctx.cityName} में बिना बदलाव के ${ctx.baselineDoseUg} माइक्रोग्राम PM2.5 लगभग ${baseCigs} सिगरेट के धुएं के बराबर है। स्मार्ट बदलाव से यह घटकर ${ctx.optimizedDoseUg} माइक्रोग्राम (~${optCigs} सिगरेट) रह जाता है।`;
     } else if (asksMaskOrCommute && commuteSwap) {
@@ -95,6 +98,8 @@ export function buildDeterministicGroundedReply(
       spokenReply = `Aaj ${ctx.cityName} mein har ghante PM2.5 250 se upar hai, isliye shaam ya subah balcony mat kholiye. Outdoor workout ko indoor shift karne se aapka daily intake ${ctx.baselineDoseUg} µg se ghatkar ${ctx.optimizedDoseUg} µg (${ctx.savingsPercent}% kam) ho jayega.`;
     } else if (asksHealthOrCig) {
       spokenReply = `Aaj ${ctx.cityName} mein ${ctx.baselineDoseUg} µg PM2.5 approx ${baseCigs} cigarettes jitna load deta hai. Smart swaps apply karne par yeh ${ctx.optimizedDoseUg} µg (~${optCigs} cigarettes) par aa jata hai.`;
+    } else if (asksSeniorOrAsthma) {
+      spokenReply = `Asthma ya senior parents ke liye subah thand aur shaam ${ctx.peakHour.label} peak (${ctx.peakHour.pm25} µg/m³) mein bahar jana avoid karein. Walk aur clinic visit ko ${ctx.cleanestWindow.label} (${ctx.cleanestWindow.avgPm25} µg/m³) par shift karne aur khidki band rakhne se load ${ctx.baselineDoseUg} µg se ${ctx.optimizedDoseUg} µg ho jata hai.`;
     } else if (asksMaskOrCommute && commuteSwap) {
       spokenReply = `Commute par well-fitted N95 mask lagane se aap ${commuteSwap.estimatedSavingsUg} µg bacha sakte hain. Isse aapka daily total ${ctx.baselineDoseUg} µg se ${ctx.optimizedDoseUg} µg (${ctx.savingsPercent}% kam) ho jayega.`;
     } else if (asksBalconyOrHome) {
@@ -114,6 +119,8 @@ export function buildDeterministicGroundedReply(
       spokenReply = `Today is an all-day severe smog episode in ${ctx.cityName} with PM2.5 above 250 µg/m³ every hour. Skip outdoor rescheduling, move exercise indoors, and seal windows to cut intake from ${ctx.baselineDoseUg} µg to ${ctx.optimizedDoseUg} µg (−${ctx.savingsPercent}%).`;
     } else if (asksHealthOrCig) {
       spokenReply = `At ${ctx.baselineDoseUg} µg, your unoptimized day in ${ctx.cityName} equals roughly ${baseCigs} cigarettes of PM2.5 exposure. Applying your swaps drops it to ${ctx.optimizedDoseUg} µg (~${optCigs} cigarettes), saving ${ctx.savingsUg} µg.`;
+    } else if (asksSeniorOrAsthma) {
+      spokenReply = `For seniors with asthma in ${ctx.cityName}, keep windows sealed before the ${ctx.peakHour.label} peak (${ctx.peakHour.pm25} µg/m³), skip dry sweeping/incense, and keep a reliever inhaler handy. Moving walks and clinic visits to the warmer ${ctx.cleanestWindow.label} window (${ctx.cleanestWindow.avgPm25} µg/m³) drops daily exposure from ${ctx.baselineDoseUg} µg to ${ctx.optimizedDoseUg} µg (−${ctx.savingsPercent}%).`;
     } else if (asksMaskOrCommute && commuteSwap) {
       spokenReply = `Adding a well-fitted N95 mask on your commute cuts ${commuteSwap.estimatedSavingsUg} µg alone (a 75% particle filter factor). Combined with timing shifts, your day drops from ${ctx.baselineDoseUg} µg to ${ctx.optimizedDoseUg} µg.`;
     } else if (asksBalconyOrHome) {

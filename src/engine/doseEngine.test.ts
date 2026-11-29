@@ -45,10 +45,13 @@ describe('doseEngine deterministic math (TypeScript parity)', () => {
     expect(result.swapOptions.some((s) => s.swapType === 'indoor_substitute')).toBe(true);
   });
 
-  it('offers indoor window-closing swap for flexible indoors_open daytime blocks (Senior Asthma)', () => {
+  it('offers indoor window-closing swap and midday clinic reschedule for Senior Asthma', () => {
     const senior = PERSONA_TEMPLATES.senior;
     const result = evaluateDailyAirBudget(senior.blocks, delhi.hourly, senior.dailyBudgetTargetUg);
     expect(result.swapOptions.some((s) => s.activityId === 'day-home')).toBe(true);
+    const clinicSwap = result.swapOptions.find((s) => s.activityId === 'clinic');
+    expect(clinicSwap).toBeDefined();
+    expect(clinicSwap?.swapType).toBe('reschedule');
     expect(result.optimizedDoseUg).toBeLessThan(result.baselineDoseUg);
   });
 });

@@ -83,6 +83,9 @@ def build_deterministic_grounded_reply(
     asks_health_or_cig = any(
         k in lower for k in ["cig", "smoke", "health", "lungs", "bad", "danger", "सिगरेट", "नुकसान", "phephde"]
     )
+    asks_senior_or_asthma = any(
+        k in lower for k in ["senior", "asthma", "parent", "elder", "mummy", "papa", "dadi", "nana", "inhaler", "breathing", "सांस", "दमा", "बुजुर्ग"]
+    )
 
     base_cigs = f"{ctx.baselineDoseUg / 440:.1f}"
     opt_cigs = f"{ctx.optimizedDoseUg / 440:.1f}"
@@ -96,6 +99,11 @@ def build_deterministic_grounded_reply(
             spoken = (
                 f"आज {ctx.cityName} में पूरे दिन हवा बेहद खराब है, हर घंटे PM2.5 250 से ऊपर है। "
                 f"खिड़की न खोलें और बाहर दौड़ने के बजाय घर के अंदर ही व्यायाम करें, इससे आपकी रोज़ की खपत {ctx.baselineDoseUg} से घटकर {ctx.optimizedDoseUg} माइक्रोग्राम रह जाएगी।"
+            )
+        elif asks_senior_or_asthma:
+            spoken = (
+                f"बुजुर्गों और अस्थमा में सुबह और शाम {ctx.peakHour.label} ({ctx.peakHour.pm25} µg/m³) पर बाहर न निकलें और इनहेलर पास रखें। "
+                f"धूप वाले {ctx.cleanestWindow.label} ({ctx.cleanestWindow.avgPm25} µg/m³) समय में सैर या क्लिनिक जाएं, इससे दैनिक लोड {ctx.baselineDoseUg} से घटकर {ctx.optimizedDoseUg} माइक्रोग्राम रह जाता है।"
             )
         elif asks_health_or_cig:
             spoken = (
@@ -132,6 +140,11 @@ def build_deterministic_grounded_reply(
                 f"Aaj {ctx.cityName} mein {ctx.baselineDoseUg} µg PM2.5 approx {base_cigs} cigarettes jitna load deta hai. "
                 f"Smart swaps apply karne par yeh {ctx.optimizedDoseUg} µg (~{opt_cigs} cigarettes) par aa jata hai."
             )
+        elif asks_senior_or_asthma:
+            spoken = (
+                f"Asthma ya senior parents ke liye subah thand aur shaam {ctx.peakHour.label} peak ({ctx.peakHour.pm25} µg/m³) mein bahar jana avoid karein. "
+                f"Walk aur clinic visit ko {ctx.cleanestWindow.label} ({ctx.cleanestWindow.avgPm25} µg/m³) par shift karne aur khidki band rakhne se load {ctx.baselineDoseUg} µg se {ctx.optimizedDoseUg} µg ho jata hai."
+            )
         elif asks_mask_or_commute and commute_swap:
             spoken = (
                 f"Commute par well-fitted N95 mask lagane se aap {commute_swap.estimatedSavingsUg} µg bacha sakte hain. "
@@ -167,6 +180,11 @@ def build_deterministic_grounded_reply(
             spoken = (
                 f"At {ctx.baselineDoseUg} µg, your unoptimized day in {ctx.cityName} equals roughly {base_cigs} cigarettes of PM2.5 exposure. "
                 f"Applying your swaps drops it to {ctx.optimizedDoseUg} µg (~{opt_cigs} cigarettes), saving {ctx.savingsUg} µg."
+            )
+        elif asks_senior_or_asthma:
+            spoken = (
+                f"For seniors with asthma in {ctx.cityName}, keep windows sealed before the {ctx.peakHour.label} peak ({ctx.peakHour.pm25} µg/m³), skip dry sweeping/incense, and keep a reliever inhaler handy. "
+                f"Moving walks and clinic visits to the warmer {ctx.cleanestWindow.label} window ({ctx.cleanestWindow.avgPm25} µg/m³) drops daily exposure from {ctx.baselineDoseUg} µg to {ctx.optimizedDoseUg} µg (−{ctx.savingsPercent}%)."
             )
         elif asks_mask_or_commute and commute_swap:
             spoken = (

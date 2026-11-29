@@ -233,6 +233,7 @@ def get_persona_schedules() -> Dict[PersonaId, dict]:
                     flexible=True,
                     canSubstituteIndoor=True,
                     indoorSubstituteTitle="Indoor hallway stretching & pranayama",
+                    notes="7 AM winter inversion traps cold smog; move to midday sunshine or indoor pranayama.",
                 ),
                 ScheduleBlock(
                     id="day-home",
@@ -247,13 +248,15 @@ def get_persona_schedules() -> Dict[PersonaId, dict]:
                 ),
                 ScheduleBlock(
                     id="clinic",
-                    title="Evening clinic / temple visit (45 min)",
-                    category="commute",
+                    title="Afternoon/evening clinic or temple visit (45 min)",
+                    category="errand",
                     startHour=18,
                     durationHours=0.75,
                     ventilationRateM3Hr=1.0,
                     protectionMode="none",
                     flexible=True,
+                    canSubstituteIndoor=False,
+                    notes="Flexible errand — shift from 6 PM peak to midday clean window for easier breathing.",
                 ),
                 ScheduleBlock(
                     id="night-rest",

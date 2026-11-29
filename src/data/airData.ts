@@ -222,6 +222,7 @@ export const PERSONA_TEMPLATES: Record<PersonaId, PersonaTemplate> = {
         flexible: true,
         canSubstituteIndoor: true,
         indoorSubstituteTitle: 'Indoor hallway stretching & pranayama',
+        notes: '7 AM winter inversion traps cold smog; move to midday sunshine or indoor pranayama.',
       },
       {
         id: 'day-home',
@@ -236,13 +237,15 @@ export const PERSONA_TEMPLATES: Record<PersonaId, PersonaTemplate> = {
       },
       {
         id: 'clinic',
-        title: 'Evening clinic / temple visit (45 min)',
-        category: 'commute',
+        title: 'Afternoon/evening clinic or temple visit (45 min)',
+        category: 'errand',
         startHour: 18,
         durationHours: 0.75,
         ventilationRateM3Hr: 1.0,
         protectionMode: 'none',
         flexible: true,
+        canSubstituteIndoor: false,
+        notes: 'Flexible errand — shift from 6 PM peak to midday clean window for easier breathing.',
       },
       {
         id: 'night-rest',
