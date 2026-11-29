@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
@@ -37,13 +38,26 @@ app = FastAPI(
     description="Deterministic inhaled-PM2.5 engine, Home Advisor, live Open-Meteo integration, and grounded Gemini Voice Coach.",
 )
 
+_raw_origins = os.environ.get("ALLOWED_ORIGINS", "*").strip()
+_allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()] or ["*"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    """Attach baseline defensive HTTP security headers to all API and static responses."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return response
 
 
 @app.get("/api/health")
@@ -62,22 +76,25 @@ def presets() -> dict:
 
 
 @app.get("/api/locations/search")
-def locations_search(q: str = Query(default="", min_length=2)) -> dict:
+def locations_search(q: str = Query(default="", min_length=2, max_length=100)) -> dict:
     return {"results": search_locations(q)}
 
 
 @app.get("/api/locations/reverse")
-def locations_reverse(lat: float = Query(...), lon: float = Query(...)) -> dict:
+def locations_reverse(
+    lat: float = Query(..., ge=-90.0, le=90.0),
+    lon: float = Query(..., ge=-180.0, le=180.0),
+) -> dict:
     return reverse_geocode_location(lat, lon)
 
 
 @app.get("/api/air-data/live")
 def live_air_data(
-    city: str = Query(default="delhi"),
-    lat: Optional[float] = Query(default=None),
-    lon: Optional[float] = Query(default=None),
-    label: Optional[str] = Query(default=None),
-    googleApiKey: Optional[str] = Query(default=None),
+    city: str = Query(default="delhi", max_length=40),
+    lat: Optional[float] = Query(default=None, ge=-90.0, le=90.0),
+    lon: Optional[float] = Query(default=None, ge=-180.0, le=180.0),
+    label: Optional[str] = Query(default=None, max_length=100),
+    googleApiKey: Optional[str] = Query(default=None, max_length=256),
 ) -> dict:
     if lat is not None and lon is not None:
         coords = (lat, lon, label or f"Location ({lat:.2f}, {lon:.2f})", "Live Open-Meteo coordinates")
@@ -167,8 +184,14 @@ if DIST_DIR.exists():
 
     @app.get("/{full_path:path}")
     def serve_spa(full_path: str):
-        candidate = DIST_DIR / full_path
-        if full_path and candidate.exists() and candidate.is_file():
+        dist_root = DIST_DIR.resolve()
+        candidate = (dist_root / full_path).resolve()
+        if (
+            full_path
+            and candidate.is_relative_to(dist_root)
+            and candidate.exists()
+            and candidate.is_file()
+        ):
             return FileResponse(str(candidate))
-        return FileResponse(str(DIST_DIR / "index.html"))
+        return FileResponse(str(dist_root / "index.html"))
 

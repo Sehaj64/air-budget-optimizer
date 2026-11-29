@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from typing import Literal, Optional
 
 from .models import CoachContextPayload, CoachStructuredResponse, HighlightedSwap
+
+logger = logging.getLogger(__name__)
 
 
 def detect_language(question: str) -> Literal["en", "hi", "hinglish"]:
@@ -296,6 +299,10 @@ def ask_gemini_coach(
             groundedNumbersCited=cited_val,
             source="gemini",
         )
-    except Exception:
+    except (ValueError, KeyError, TypeError, json.JSONDecodeError, OSError) as exc:
+        logger.warning("Gemini API fallback triggered: %s", exc)
+        return build_deterministic_grounded_reply(question, ctx)
+    except Exception as exc:  # noqa: BLE001 - network/SDK errors fall back safely
+        logger.warning("Unexpected Gemini client error; using deterministic fallback: %s", exc)
         return build_deterministic_grounded_reply(question, ctx)
 

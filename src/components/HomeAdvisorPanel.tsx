@@ -60,8 +60,9 @@ export const HomeAdvisorPanel: React.FC<HomeAdvisorPanelProps> = ({
       {/* Controls */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
         <div>
-          <label className="field-label">Room Size</label>
+          <label htmlFor="home-room-preset" className="field-label">Room Size</label>
           <select
+            id="home-room-preset"
             className="input-sm select-sm"
             style={{ width: '100%' }}
             value={config.roomPreset}
@@ -75,8 +76,9 @@ export const HomeAdvisorPanel: React.FC<HomeAdvisorPanelProps> = ({
         </div>
 
         <div>
-          <label className="field-label">Purifier Status</label>
+          <label htmlFor="home-purifier-tier" className="field-label">Purifier Status</label>
           <select
+            id="home-purifier-tier"
             className="input-sm select-sm"
             style={{ width: '100%' }}
             value={config.purifierTier}

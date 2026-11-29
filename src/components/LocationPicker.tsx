@@ -103,6 +103,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
             />
             <input
               type="text"
+              aria-label="Search any city worldwide for live air quality"
               className="input-sm"
               style={{ width: '100%', paddingLeft: 30, paddingRight: 10 }}
               placeholder="Search any city (e.g. Pune, Gurugram, Jaipur)..."

@@ -174,17 +174,20 @@ export const VoiceCoachDrawer: React.FC<VoiceCoachDrawerProps> = ({
               }
               setTtsEnabled((v) => !v);
             }}
+            aria-label={ttsEnabled ? 'Mute voice playback' : 'Enable voice playback'}
+            aria-pressed={ttsEnabled}
             title={ttsEnabled ? 'Voice playback on' : 'Voice playback muted'}
           >
-            {ttsEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
+            {ttsEnabled ? <Volume2 size={14} aria-hidden="true" /> : <VolumeX size={14} aria-hidden="true" />}
           </button>
           <button
             type="button"
             className={`btn btn-sm ${showJsonInspector ? 'btn-primary' : ''}`}
             onClick={() => setShowJsonInspector((v) => !v)}
+            aria-expanded={showJsonInspector}
             title="Inspect pre-computed JSON grounded context"
           >
-            <Code2 size={14} /> JSON
+            <Code2 size={14} aria-hidden="true" /> JSON
           </button>
           <button
             type="button"
@@ -198,8 +201,11 @@ export const VoiceCoachDrawer: React.FC<VoiceCoachDrawerProps> = ({
 
       {showKeyInput && (
         <div className="panel-muted" style={{ padding: 12 }}>
-          <label className="field-label">Optional Gemini API Key (uses grounded engine even without key)</label>
+          <label htmlFor="coach-gemini-key-input" className="field-label">
+            Optional Gemini API Key (uses grounded engine even without key)
+          </label>
           <input
+            id="coach-gemini-key-input"
             type="password"
             placeholder="AIza... (stored locally in browser)"
             className="input-sm"
@@ -234,6 +240,7 @@ export const VoiceCoachDrawer: React.FC<VoiceCoachDrawerProps> = ({
         style={{ display: 'flex', gap: 8 }}
       >
         <input
+          aria-label="Ask the AirBudget Voice Coach in English, Hindi, or Hinglish"
           className="input-sm"
           style={{ flex: 1, padding: '10px 12px', fontSize: 14 }}
           value={question}

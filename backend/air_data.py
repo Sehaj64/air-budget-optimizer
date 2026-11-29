@@ -1,13 +1,34 @@
 from __future__ import annotations
 
 from datetime import datetime
+import json
+import logging
 from typing import Dict, List, Optional
+import urllib.error
 import urllib.parse
 import urllib.request
-import json
 
 from .dose_engine import format_hour_label, pm25_to_indian_aqi
 from .models import CityId, CityPreset, HourlyForecastPoint, PersonaId, ScheduleBlock
+
+logger = logging.getLogger(__name__)
+
+
+def _https_json_request(
+    url: str,
+    *,
+    data: Optional[bytes] = None,
+    headers: Optional[Dict[str, str]] = None,
+    method: str = "GET",
+    timeout: int = 6,
+) -> dict:
+    """Execute an HTTPS-only JSON request with explicit scheme validation."""
+    if not url.startswith("https://"):
+        raise ValueError(f"Only HTTPS URLs are permitted: {url}")
+    req_headers = {"User-Agent": "AirBudgetOptimizer/1.0", **(headers or {})}
+    req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - scheme verified above
+        return json.loads(resp.read().decode("utf-8"))
 
 CITY_COORDS: Dict[str, tuple[float, float, str, str]] = {
     "delhi": (28.6139, 77.2090, "Delhi NCR", "Winter inversion + morning/evening traffic rush"),
@@ -286,9 +307,7 @@ def fetch_live_open_meteo(lat: float, lon: float) -> Optional[List[HourlyForecas
             }
         )
         url = f"https://air-quality-api.open-meteo.com/v1/air-quality?{params}"
-        req = urllib.request.Request(url, headers={"User-Agent": "AirBudgetOptimizer/1.0"})
-        with urllib.request.urlopen(req, timeout=6) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+        data = _https_json_request(url, timeout=6)
         hourly_data = data.get("hourly", {})
         times = hourly_data.get("time", [])
         pm25_list = hourly_data.get("pm2_5", [])
@@ -308,7 +327,7 @@ def fetch_live_open_meteo(lat: float, lon: float) -> Optional[List[HourlyForecas
             hour = idx
             try:
                 hour = datetime.fromisoformat(times[idx]).hour
-            except Exception:
+            except ValueError:
                 hour = idx
             result.append(
                 HourlyForecastPoint(
@@ -324,7 +343,8 @@ def fetch_live_open_meteo(lat: float, lon: float) -> Optional[List[HourlyForecas
             )
         result.sort(key=lambda p: p.hour)
         return result
-    except Exception:
+    except (urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError) as exc:
+        logger.warning("Open-Meteo live fetch failed: %s", exc)
         return None
 
 
@@ -349,14 +369,13 @@ def fetch_live_google_aq(
                 "extraComputations": ["POLLUTANT_CONCENTRATION", "LOCAL_AQI"],
             }
         ).encode("utf-8")
-        req = urllib.request.Request(
+        data = _https_json_request(
             url,
             data=payload,
-            headers={"Content-Type": "application/json", "User-Agent": "AirBudgetOptimizer/1.0"},
+            headers={"Content-Type": "application/json"},
             method="POST",
+            timeout=6,
         )
-        with urllib.request.urlopen(req, timeout=6) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
         forecasts = data.get("hourlyForecasts") or []
         if len(forecasts) < 12:
             return None
@@ -366,7 +385,7 @@ def fetch_live_google_aq(
             dt_str = item.get("dateTime", "")
             try:
                 hr = datetime.fromisoformat(dt_str.replace("Z", "+00:00")).hour
-            except Exception:
+            except ValueError:
                 hr = len(by_hour) % 24
             pollutants = {p.get("code"): p.get("concentration", {}).get("value", 0.0) for p in item.get("pollutants", [])}
             pm25 = float(pollutants.get("pm25", 35.0))
@@ -388,7 +407,8 @@ def fetch_live_google_aq(
         if len(by_hour) < 24:
             return None
         return [by_hour[h] for h in range(24)]
-    except Exception:
+    except (urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError) as exc:
+        logger.warning("Google Air Quality fetch failed: %s", exc)
         return None
 
 
@@ -420,9 +440,7 @@ def search_locations(query: str, limit: int = 6) -> List[dict]:
             {"name": q, "count": limit, "language": "en", "format": "json"}
         )
         url = f"https://geocoding-api.open-meteo.com/v1/search?{params}"
-        req = urllib.request.Request(url, headers={"User-Agent": "AirBudgetOptimizer/1.0"})
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+        data = _https_json_request(url, timeout=5)
         results = data.get("results") or []
         formatted = []
         for r in results:
@@ -441,8 +459,8 @@ def search_locations(query: str, limit: int = 6) -> List[dict]:
             )
         if formatted:
             return formatted
-    except Exception:
-        pass
+    except (urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError) as exc:
+        logger.warning("Geocoding API failed, using local fallback: %s", exc)
 
     lower = q.lower()
     matches = [
@@ -466,16 +484,14 @@ def reverse_geocode_location(lat: float, lon: float) -> dict:
             {"latitude": lat, "longitude": lon, "localityLanguage": "en"}
         )
         url = f"https://api.bigdatacloud.net/data/reverse-geocode-client?{params}"
-        req = urllib.request.Request(url, headers={"User-Agent": "AirBudgetOptimizer/1.0"})
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+        data = _https_json_request(url, timeout=5)
         city = data.get("city") or data.get("locality") or data.get("principalSubdivision")
         region = data.get("principalSubdivision") or data.get("countryName") or ""
         if city:
             display = f"{city}, {region}" if region and region != city else city
             return {"name": city, "regionLabel": region, "displayName": display, "lat": lat, "lon": lon}
-    except Exception:
-        pass
+    except (urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError) as exc:
+        logger.warning("Reverse geocoding failed: %s", exc)
     return {
         "name": f"Location ({lat:.2f}, {lon:.2f})",
         "regionLabel": f"{lat:.3f}°N, {lon:.3f}°E",

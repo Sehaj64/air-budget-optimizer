@@ -1,13 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Bell,
-  CheckCircle2,
   Cpu,
-  Flame,
   Globe,
   RefreshCw,
   Share2,
@@ -55,6 +52,9 @@ import { HomeAdvisorPanel } from './components/HomeAdvisorPanel';
 import { VoiceCoachDrawer } from './components/VoiceCoachDrawer';
 import { NotificationPanel } from './components/NotificationPanel';
 import { JudgeGuideModal } from './components/JudgeGuideModal';
+import { HeroBudgetCard } from './components/HeroBudgetCard';
+import { SwapRecommendationsCard } from './components/SwapRecommendationsCard';
+import { SeniorCarePlaybook } from './components/SeniorCarePlaybook';
 
 interface ToastAlert {
   id: string;
@@ -628,7 +628,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="main-container">
+      <main className="main-container" aria-label="Personal Air Budget Workspace">
         {activeTourItem && (
           <div className="demo-tour-bar" role="region" aria-label="60-second judge demo tour">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -725,10 +725,11 @@ export function App() {
             </div>
 
             <div>
-              <span className="field-label">3. Daily Target (µg)</span>
+              <label htmlFor="daily-target-input" className="field-label">3. Daily Target (µg)</label>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <SlidersHorizontal size={14} color="var(--mute)" />
+                <SlidersHorizontal size={14} aria-hidden="true" color="var(--mute)" />
                 <input
+                  id="daily-target-input"
                   type="number"
                   min={180}
                   max={1500}
@@ -756,203 +757,41 @@ export function App() {
         </section>
 
         {/* Hero KPI & Smart Swaps CTA */}
-        <section className="hero-grid">
-          <div className={`panel budget-card ${swapsApplied ? 'optimized' : ''}`}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-                  <span className="field-label" style={{ margin: 0 }}>
-                    Estimated Daily Inhaled PM2.5 Budget
-                  </span>
-                  <span className="pill">{liveStatusLabel}</span>
-                  <span className="pill pill-amber mono" style={{ fontSize: 11.5 }}>
-                    Now ({nowPoint.label}): AQI {nowPoint.aqi} · {nowPoint.pm25} µg/m³
-                  </span>
-                </div>
+        <section className="hero-grid" aria-label="Daily air budget summary and recommended swaps">
+          <HeroBudgetCard
+            liveStatusLabel={liveStatusLabel}
+            nowPoint={nowPoint}
+            displayedDose={displayedDose}
+            displayedStatus={displayedStatus}
+            swapsApplied={swapsApplied}
+            effectiveSavingsUg={effectiveSavingsUg}
+            effectiveSavingsPct={effectiveSavingsPct}
+            baseCigEq={baseCigEq}
+            displayedCigEq={displayedCigEq}
+            topDriverBlock={topDriverBlock}
+            budgetResult={budgetResult}
+            doseBarPct={doseBarPct}
+            targetMarkerPct={targetMarkerPct}
+            onToggleAllSwaps={() => {
+              if (swapsApplied) {
+                setSwapsApplied(false);
+                setDisabledSwapIds([]);
+              } else {
+                setDisabledSwapIds([]);
+                setSwapsApplied(true);
+              }
+            }}
+          />
 
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 14, flexWrap: 'wrap' }}>
-                  <div
-                    className="kpi-num mono"
-                    style={{
-                      color:
-                        displayedStatus === 'over'
-                          ? 'var(--amber-dark)'
-                          : 'var(--accent-dark)',
-                    }}
-                  >
-                    {displayedDose.toLocaleString()} µg
-                  </div>
-                  {swapsApplied && effectiveSavingsUg > 0 && (
-                    <span className="pill pill-teal mono" style={{ fontSize: 13 }}>
-                      −{effectiveSavingsPct}% (−{effectiveSavingsUg} µg saved)
-                    </span>
-                  )}
-                </div>
-
-                {/* Health equivalence + top exposure driver */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-                  <span
-                    className="pill mono"
-                    style={{ fontSize: 11.5 }}
-                    title="Berkeley Earth PM2.5 rule of thumb: ~22 µg/m³ over 24h (20 m³ air ≈ 440 µg) ≈ 1 cigarette"
-                  >
-                    <Flame size={12} color={displayedStatus === 'over' ? '#d97706' : '#0d9488'} />
-                    {swapsApplied && effectiveSavingsUg > 0
-                      ? `~${baseCigEq} → ~${displayedCigEq} cig-eq./day`
-                      : `~${displayedCigEq} cigarettes/day eq.`}
-                  </span>
-                  {topDriverBlock && (
-                    <span className="pill" style={{ fontSize: 11.5 }}>
-                      Top driver: <strong style={{ marginLeft: 3 }}>{topDriverBlock.title}</strong> ({topDriverBlock.doseUg} µg)
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                {displayedStatus === 'over' ? (
-                  <span className="pill pill-red" style={{ fontSize: 13, padding: '6px 12px' }}>
-                    <AlertTriangle size={14} /> Over Daily Limit ({budgetResult.dailyBudgetTargetUg} µg)
-                  </span>
-                ) : (
-                  <span className="pill pill-teal" style={{ fontSize: 13, padding: '6px 12px' }}>
-                    <CheckCircle2 size={14} /> Within Daily Budget ({budgetResult.dailyBudgetTargetUg} µg)
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Budget Progress Bar */}
-            <div>
-              <div className="progress-track">
-                <div
-                  className="progress-target-mark"
-                  style={{ left: `${targetMarkerPct}%` }}
-                  title={`Target limit: ${budgetResult.dailyBudgetTargetUg} µg`}
-                />
-                <div
-                  className="progress-fill"
-                  style={{
-                    width: `${doseBarPct}%`,
-                    background:
-                      displayedStatus === 'over' ? 'var(--amber)' : 'var(--accent)',
-                  }}
-                />
-              </div>
-              <div
-                className="mono"
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  fontSize: 11.5,
-                  color: 'var(--mute)',
-                  marginTop: 6,
-                }}
-              >
-                <span>0 µg</span>
-                <span>Target: {budgetResult.dailyBudgetTargetUg} µg</span>
-                <span>Baseline: {budgetResult.baselineDoseUg.toLocaleString()} µg</span>
-              </div>
-            </div>
-
-            {/* Action Toggle Bar */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                flexWrap: 'wrap',
-                paddingTop: 10,
-                borderTop: '1px solid var(--hair-light)',
-              }}
-            >
-              <div style={{ fontSize: 13, color: 'var(--ink2)' }}>
-                {budgetResult.isAllDaySevere ? (
-                  <strong style={{ color: 'var(--red-dark)' }}>
-                    All-day severe episode (&gt; 250 µg/m³ every hour) — indoor substitution active.
-                  </strong>
-                ) : (
-                  <>
-                    Cleanest window today:{' '}
-                    <strong className="mono">{budgetResult.cleanestWindow.label}</strong> (
-                    <span className="mono">{budgetResult.cleanestWindow.avgPm25} µg/m³</span>)
-                  </>
-                )}
-              </div>
-
-              <button
-                type="button"
-                className={`btn ${swapsApplied ? 'btn-amber' : 'btn-primary'}`}
-                onClick={() => {
-                  if (swapsApplied) {
-                    setSwapsApplied(false);
-                    setDisabledSwapIds([]);
-                  } else {
-                    setDisabledSwapIds([]);
-                    setSwapsApplied(true);
-                  }
-                }}
-                disabled={budgetResult.swapOptions.length === 0}
-              >
-                <Activity size={16} />
-                {swapsApplied
-                  ? 'Show Unoptimized Baseline'
-                  : `Apply Smart Swaps (−${budgetResult.savingsPercent}%)`}
-              </button>
-            </div>
-          </div>
-
-          {/* Right Hero Card: Top Swap Cards (Interactive Per-Swap Toggles) */}
-          <div className="panel-muted" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ fontSize: 16 }}>
-                Recommended Schedule Swaps ({budgetResult.swapOptions.length})
-              </h3>
-              <span className="mono" style={{ fontSize: 12, color: 'var(--accent-dark)', fontWeight: 600 }}>
-                {swapsApplied ? `Saving ${effectiveSavingsUg} µg` : `Save ${budgetResult.savingsUg} µg/day`}
-              </span>
-            </div>
-
-            {budgetResult.swapOptions.length === 0 ? (
-              <p style={{ fontSize: 13, color: 'var(--mute)', margin: 0 }}>
-                Your schedule is already well protected for {activeLocationName}. Try switching to Delhi NCR or Severe Smog Day to test swaps.
-              </p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {budgetResult.swapOptions.map((swap) => {
-                  const isActive = swapsApplied && !disabledSwapIds.includes(swap.id);
-                  return (
-                    <button
-                      key={swap.id}
-                      type="button"
-                      className={`swap-card ${isActive ? 'active' : ''}`}
-                      onClick={() => toggleIndividualSwap(swap.id)}
-                      title="Click to toggle this individual swap"
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                          <input
-                            type="checkbox"
-                            checked={isActive}
-                            readOnly
-                            tabIndex={-1}
-                          />
-                          <strong style={{ fontSize: 13.5, color: 'var(--ink)' }}>{swap.activityTitle}</strong>
-                        </span>
-                        <span className="mono pill pill-teal" style={{ fontSize: 11.5 }}>
-                          {swap.baselineDoseUg} <ArrowRight size={11} /> {swap.optimizedDoseUg} µg
-                        </span>
-                      </div>
-                      <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--ink2)' }}>
-                        {swap.plainReason}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <SwapRecommendationsCard
+            activeLocationName={activeLocationName}
+            swapOptions={budgetResult.swapOptions}
+            swapsApplied={swapsApplied}
+            disabledSwapIds={disabledSwapIds}
+            effectiveSavingsUg={effectiveSavingsUg}
+            totalSavingsUg={budgetResult.savingsUg}
+            onToggleSwap={toggleIndividualSwap}
+          />
         </section>
 
         {/* Chart + Schedule */}
@@ -981,24 +820,7 @@ export function App() {
             />
 
             {personaId === 'senior' && (
-              <div className="panel" style={{ borderLeft: '4px solid var(--accent)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-                  <h3 style={{ fontSize: 16 }}>Senior Parent with Asthma — Practical Daily Care</h3>
-                  <span className="pill pill-teal">Sensitive Airway Mode (≤ 380 µg)</span>
-                </div>
-                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: 'var(--ink2)', display: 'flex', flexDirection: 'column', gap: 5 }}>
-                  <li>
-                    <strong>Shift Morning Walk &amp; Clinic to Midday Sun:</strong> Avoid 7:00 AM cold smog &amp; 6:00 PM peak; step out during{' '}
-                    <span className="mono">{budgetResult.cleanestWindow.label}</span> ({budgetResult.cleanestWindow.avgPm25} µg/m³) when airways tolerate warmer air better.
-                  </li>
-                  <li>
-                    <strong>Breathable Mask Rule:</strong> If a tight N95 feels restrictive for 45 min, take the midday window or substitute indoor hallway stretching &amp; pranayama.
-                  </li>
-                  <li>
-                    <strong>Zero-Hardware Home Triggers:</strong> Use damp mopping instead of dry broom sweeping, avoid agarbatti/dhoop/coils during closed-window hours, and keep reliever inhaler ready before stepping out.
-                  </li>
-                </ul>
-              </div>
+              <SeniorCarePlaybook cleanestWindow={budgetResult.cleanestWindow} />
             )}
           </div>
 

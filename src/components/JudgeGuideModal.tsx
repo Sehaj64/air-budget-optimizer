@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, Check, Copy, Layers, Play, Shield, X } from 'lucide-react';
 
 interface JudgeGuideModalProps {
@@ -32,6 +32,15 @@ export const JudgeGuideModal: React.FC<JudgeGuideModalProps> = ({
 }) => {
   const [copiedPost, setCopiedPost] = useState(false);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const copyNarrative = async () => {
@@ -46,10 +55,16 @@ export const JudgeGuideModal: React.FC<JudgeGuideModalProps> = ({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="judge-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <div>
-            <h2 style={{ fontSize: 22 }}>60-Second Judge Demo &amp; Architecture</h2>
+            <h2 id="judge-modal-title" style={{ fontSize: 22 }}>60-Second Judge Demo &amp; Architecture</h2>
             <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--mute)' }}>
               Walk through every layer of the Personal Air Budget &amp; Schedule Optimizer.
             </p>
@@ -63,10 +78,15 @@ export const JudgeGuideModal: React.FC<JudgeGuideModalProps> = ({
                 onClose();
               }}
             >
-              <Play size={13} /> Start Guided Tour
+              <Play size={13} aria-hidden="true" /> Start Guided Tour
             </button>
-            <button type="button" className="btn btn-sm" onClick={onClose}>
-              <X size={16} />
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onClose}
+              aria-label="Close judge demo guide"
+            >
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -189,8 +209,11 @@ export const JudgeGuideModal: React.FC<JudgeGuideModalProps> = ({
         </div>
 
         <div className="panel-muted" style={{ padding: 12, marginBottom: 14 }}>
-          <label className="field-label">Optional Google Maps Air Quality API Key (uses zero-key Open-Meteo if blank)</label>
+          <label htmlFor="google-aq-key-input" className="field-label">
+            Optional Google Maps Air Quality API Key (uses zero-key Open-Meteo if blank)
+          </label>
           <input
+            id="google-aq-key-input"
             type="password"
             placeholder="AIza... (optional for live Google Air Quality forecast:lookup)"
             className="input-sm"

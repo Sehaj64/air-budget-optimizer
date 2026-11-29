@@ -161,10 +161,10 @@ class NotificationSlot(BaseModel):
 
 
 class IcsExportRequest(BaseModel):
-    cityName: str
+    cityName: str = Field(min_length=1, max_length=120)
     slots: list[NotificationSlot]
     hourly: list[HourlyForecastPoint]
-    cleanestWindowLabel: str
+    cleanestWindowLabel: str = Field(max_length=120)
 
 
 class CoachContextSwap(BaseModel):
@@ -193,9 +193,9 @@ class CoachContextPayload(BaseModel):
 
 
 class CoachRequest(BaseModel):
-    question: str
+    question: str = Field(min_length=1, max_length=1000)
     context: CoachContextPayload
-    geminiApiKey: Optional[str] = None
+    geminiApiKey: Optional[str] = Field(default=None, max_length=256)
 
 
 class HighlightedSwap(BaseModel):
