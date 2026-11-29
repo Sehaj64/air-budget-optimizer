@@ -35,7 +35,10 @@ from .notifications import generate_ics_calendar
 app = FastAPI(
     title="Personal Air Budget & Schedule Optimizer API",
     version="1.0.0",
-    description="Deterministic inhaled-PM2.5 engine, Home Advisor, live Open-Meteo integration, and grounded Gemini Voice Coach.",
+    description=(
+        "Deterministic inhaled-PM2.5 engine, Home Advisor, live Open-Meteo integration, "
+        "and grounded Gemini Voice Coach."
+    ),
 )
 
 _raw_origins = os.environ.get("ALLOWED_ORIGINS", "*").strip()
@@ -194,4 +197,3 @@ if DIST_DIR.exists():
         ):
             return FileResponse(str(candidate))
         return FileResponse(str(dist_root / "index.html"))
-

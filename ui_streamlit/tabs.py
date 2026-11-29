@@ -31,11 +31,16 @@ def render_senior_care_playbook(budget_result: DailyBudgetResult) -> None:
         if sc_r.button("💬 Ask Coach Senior Tips", width="stretch"):
             st.session_state.pending_coach_q = "What should a senior with asthma do today?"
             st.rerun()
+        cw = budget_result.cleanestWindow
+        pk = budget_result.peakHour
         st.markdown(
             f"""
-            - **Midday Sunshine Walk & Clinic (`{budget_result.cleanestWindow.label}` · `{budget_result.cleanestWindow.avgPm25} µg/m³`):** Avoid cold 7:00 AM smog and 6:00 PM peak ({budget_result.peakHour.pm25} µg/m³); shift walks and temple/clinic errands to warmer midday dispersion.
-            - **Breathable Mask Rule:** Tight N95s can feel suffocating for seniors over 45 min — prefer the midday clean window or switch to **indoor hallway stretching & pranayama** when AQI spikes.
-            - **Zero-Hardware Home Triggers:** Switch from dry broom sweeping to **wet mopping**, skip agarbatti/dhoop/mosquito coils while windows are sealed, and keep reliever inhaler + warm water ready before stepping out.
+            - **Midday Sunshine Walk & Clinic (`{cw.label}` · `{cw.avgPm25} µg/m³`):**
+              Avoid cold 7:00 AM smog and 6:00 PM peak ({pk.pm25} µg/m³); shift walks and errands to midday.
+            - **Breathable Mask Rule:** Tight N95s can feel suffocating for seniors over 45 min —
+              prefer the midday window or switch to **indoor hallway stretching & pranayama** on spikes.
+            - **Zero-Hardware Home Triggers:** Use **wet mopping** instead of dry sweeping,
+              skip agarbatti/coils while windows are sealed, and keep reliever inhaler handy.
             """
         )
 
@@ -43,18 +48,21 @@ def render_senior_care_playbook(budget_result: DailyBudgetResult) -> None:
 def render_schedule_tab(effective_blocks: list[ComputedBlockDose]) -> None:
     """Render editable daily schedule blocks with exact dose formula math."""
     st.markdown(
-        "**Formula:** `Activity Dose (µg) = PM2.5 (µg/m³) × Ventilation Rate (m³/hr) × Duration (hr) × Protection Factor`"
+        "**Formula:** `Activity Dose (µg) = PM2.5 (µg/m³) × Ventilation Rate (m³/hr) "
+        "× Duration (hr) × Protection Factor`"
     )
     total_disp = max(1, sum(cb.doseUg for cb in effective_blocks))
     for idx, cb in enumerate(effective_blocks):
         orig = st.session_state.blocks[idx]
         share_pct = round((cb.doseUg / total_disp) * 100)
         with st.expander(
-            f"{cb.title} · {format_hour_label(cb.startHour)} ({cb.durationHours}h) · {cb.doseUg} µg ({share_pct}% of day)",
+            f"{cb.title} · {format_hour_label(cb.startHour)} ({cb.durationHours}h) "
+            f"· {cb.doseUg} µg ({share_pct}% of day)",
             expanded=(idx == 2),
         ):
             st.code(
-                f"{cb.avgPm25} µg/m³ × {cb.ventilationRateM3Hr} m³/hr × {cb.durationHours} hr × {cb.protectionFactor} PF = {cb.doseUg} µg ({cb.aqiCategory.label})"
+                f"{cb.avgPm25} µg/m³ × {cb.ventilationRateM3Hr} m³/hr × {cb.durationHours} hr "
+                f"× {cb.protectionFactor} PF = {cb.doseUg} µg ({cb.aqiCategory.label})"
             )
             if not st.session_state.swaps_applied:
                 c1, c2, c3 = st.columns(3)
@@ -291,12 +299,13 @@ def render_guardrails_tab(
     """Render Google AI architecture diagram, prompt guardrails, and copyable summary."""
     st.subheader("Google AI Architecture & Four Prompt Engineering Guardrails")
     st.caption(
-        "Built for Hack2skill PromptWars — separating deterministic environmental physics from grounded Gemini language generation."
+        "Built for Hack2skill PromptWars — separating deterministic environmental physics "
+        "from grounded Gemini language generation."
     )
 
     arch_cols = st.columns(4)
     arch_cols[0].info(
-        "**1. Air APIs & GPS**\n\nGoogle Maps Air Quality API (`forecast:lookup`) + zero-key Open-Meteo 24h + browser GPS/IP."
+        "**1. Air APIs & GPS**\n\nGoogle Maps AQ API (`forecast:lookup`) + zero-key Open-Meteo + GPS/IP."
     )
     arch_cols[1].success(
         "**2. Python Dose Engine**\n\n`PM2.5 × Ventilation × Duration × PF` computes exact µg intake & swaps."
@@ -313,34 +322,37 @@ def render_guardrails_tab(
         with st.container(border=True):
             st.markdown("**Guardrail 1 · Separate Math From Language**")
             st.write(
-                "LLMs never compute PM2.5 doses in prose. `dose_engine.py` calculates `baselineDoseUg`, `optimizedDoseUg`, "
-                "`cleanestWindow`, and `swapOptions` deterministically, passing a strict JSON payload to Gemini."
+                "LLMs never compute PM2.5 doses in prose. `dose_engine.py` calculates `baselineDoseUg`, "
+                "`optimizedDoseUg`, `cleanestWindow`, and `swapOptions` deterministically before calling Gemini."
             )
         with st.container(border=True):
             st.markdown("**Guardrail 3 · Grounded Multilingual Voice (EN / HI / Hinglish)**")
             st.write(
-                "Detects English, Devanagari Hindi, or Romanized Hinglish (`Kya main shaam ko balcony khol sakta hoon?`) "
+                "Detects English, Hindi, or Hinglish (`Kya main shaam ko balcony khol sakta hoon?`) "
                 "and replies in 2–3 spoken sentences citing exact JSON numbers."
             )
     with g2:
         with st.container(border=True):
             st.markdown("**Guardrail 2 · Enforce Strict JSON `response_schema`**")
             st.write(
-                "Gemini 2.5 Flash uses `response_mime_type='application/json'` and schema validation, with instant "
-                "deterministic fallback when offline or without an API key."
+                "Gemini 2.5 Flash uses `response_mime_type='application/json'` and schema validation, "
+                "with deterministic fallback when offline or without an API key."
             )
         with st.container(border=True):
             st.markdown("**Guardrail 4 · Severe Smog (`>250 µg/m³` All Day) Edge Case**")
             st.write(
-                "When every hour exceeds 250 µg/m³, outdoor rescheduling is disabled automatically and swapped to "
-                "indoor substitution + HEPA filtration."
+                "When every hour exceeds 250 µg/m³, outdoor rescheduling is disabled automatically "
+                "and swapped to indoor substitution + HEPA filtration."
             )
 
     st.markdown("#### Shareable Daily Air Plan Summary (Copy for Judges / WhatsApp)")
     summary_text = "\n".join(
         [
             f"AirBudget Plan · {active_location_name} ({persona_name})",
-            f"Baseline: {budget_result.baselineDoseUg} µg → Current Plan: {displayed_dose} µg (−{effective_savings_pct}% | ~{disp_cigs:.1f} cig-eq.)",
+            (
+                f"Baseline: {budget_result.baselineDoseUg} µg → Current Plan: {displayed_dose} µg "
+                f"(−{effective_savings_pct}% | ~{disp_cigs:.1f} cig-eq.)"
+            ),
             f"Cleanest Window: {budget_result.cleanestWindow.label} ({budget_result.cleanestWindow.avgPm25} µg/m³)",
             *[f"• {s.activityTitle}: {s.plainReason}" for s in budget_result.swapOptions],
             "Live App: https://air-budget-optimizer-yci2remlczofv9kmnsl36c.streamlit.app/",

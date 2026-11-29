@@ -151,7 +151,8 @@ def render_hero_card(
             <span class="air-pill amber">Now ({safe_now}): AQI {now_aqi} · {now_pm25} µg/m³</span>
             {status_pill}
           </div>
-          <div style="font-size:44px;font-weight:700;line-height:1.1;color:{'#92400e' if is_over else '#115e59'};margin:6px 0;">
+          <div style="font-size:44px;font-weight:700;line-height:1.1;
+                      color:{'#92400e' if is_over else '#115e59'};margin:6px 0;">
             {displayed_dose:,} µg
             <span style="font-size:15px;font-weight:600;vertical-align:middle;margin-left:8px;">{savings_pill}</span>
           </div>

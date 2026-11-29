@@ -72,22 +72,40 @@ def evaluate_home_advisor(
 
     if severe_all_day:
         checklist = [
-            "All-day severe smog (> 250 µg/m³): keep balcony & exterior windows sealed all day; avoid cross-ventilation.",
+            (
+                "All-day severe smog (> 250 µg/m³): keep balcony & exterior windows sealed all day; "
+                "avoid cross-ventilation."
+            ),
             "Use damp microfibre wiping instead of dry sweeping so settled PM2.5 does not resuspend.",
             (
                 "Run kitchen exhaust only while cooking and seal door gaps with draft stoppers."
                 if config.purifierTier == "none"
-                else f"Run purifier continuously on High/Sleep ({ach_purifier:.1f} ACH); indoor PM2.5 drops by half every ~{minutes_to_halve} min after sealing."
+                else (
+                    f"Run purifier continuously on High/Sleep ({ach_purifier:.1f} ACH); "
+                    f"indoor PM2.5 drops by half every ~{minutes_to_halve} min after sealing."
+                )
             ),
         ]
     else:
         checklist = [
-            f"Open opposite windows for 30 min during {safest_vent.label} (outdoor ~{safest_vent.avgPm25} µg/m³) to flush stale indoor CO₂.",
-            f"Close & latch windows by {format_hour_label(min(17.5, safest_vent.endHour + 2))} before evening inversion builds.",
             (
-                "Without a purifier, keeping windows shut during evening peak cuts indoor PM2.5 by ~64% vs open windows."
+                f"Open opposite windows for 30 min during {safest_vent.label} "
+                f"(outdoor ~{safest_vent.avgPm25} µg/m³) to flush stale indoor CO₂."
+            ),
+            (
+                f"Close & latch windows by {format_hour_label(min(17.5, safest_vent.endHour + 2))} "
+                "before evening inversion builds."
+            ),
+            (
+                (
+                    "Without a purifier, keeping windows shut during evening peak "
+                    "cuts indoor PM2.5 by ~64% vs open windows."
+                )
                 if config.purifierTier == "none"
-                else f"Your {config.purifierTier.upper()} unit delivers {ach_purifier:.1f} ACH in this {round(room_volume_m3)} m³ room—halving PM2.5 in ~{minutes_to_halve} min."
+                else (
+                    f"Your {config.purifierTier.upper()} unit delivers {ach_purifier:.1f} ACH "
+                    f"in this {round(room_volume_m3)} m³ room—halving PM2.5 in ~{minutes_to_halve} min."
+                )
             ),
         ]
 
@@ -103,4 +121,3 @@ def evaluate_home_advisor(
         minutesToHalveIndoorPm25=minutes_to_halve,
         actionChecklist=checklist,
     )
-

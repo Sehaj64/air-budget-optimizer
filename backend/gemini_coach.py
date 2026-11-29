@@ -75,7 +75,11 @@ def build_deterministic_grounded_reply(
     ]
 
     asks_balcony_or_home = any(
-        k in lower for k in ["balcony", "khidki", "window", "vent", "khol", "purifier", "ghar", "home", "कमरा", "खिड़की", "hepa", "ach"]
+        k in lower
+        for k in [
+            "balcony", "khidki", "window", "vent", "khol",
+            "purifier", "ghar", "home", "कमरा", "खिड़की", "hepa", "ach",
+        ]
     )
     asks_run_or_outdoor = any(
         k in lower for k in ["run", "walk", "exercise", "jog", "daud", "bahar", "outdoor", "दौड़", "टहल"]
@@ -87,7 +91,11 @@ def build_deterministic_grounded_reply(
         k in lower for k in ["cig", "smoke", "health", "lungs", "bad", "danger", "सिगरेट", "नुकसान", "phephde"]
     )
     asks_senior_or_asthma = any(
-        k in lower for k in ["senior", "asthma", "parent", "elder", "mummy", "papa", "dadi", "nana", "inhaler", "breathing", "सांस", "दमा", "बुजुर्ग"]
+        k in lower
+        for k in [
+            "senior", "asthma", "parent", "elder", "mummy", "papa",
+            "dadi", "nana", "inhaler", "breathing", "सांस", "दमा", "बुजुर्ग",
+        ]
     )
 
     base_cigs = f"{ctx.baselineDoseUg / 440:.1f}"
@@ -101,32 +109,41 @@ def build_deterministic_grounded_reply(
         if ctx.isAllDaySevere:
             spoken = (
                 f"आज {ctx.cityName} में पूरे दिन हवा बेहद खराब है, हर घंटे PM2.5 250 से ऊपर है। "
-                f"खिड़की न खोलें और बाहर दौड़ने के बजाय घर के अंदर ही व्यायाम करें, इससे आपकी रोज़ की खपत {ctx.baselineDoseUg} से घटकर {ctx.optimizedDoseUg} माइक्रोग्राम रह जाएगी।"
+                f"खिड़की न खोलें और बाहर दौड़ने के बजाय घर के अंदर ही व्यायाम करें, "
+                f"इससे आपकी रोज़ की खपत {ctx.baselineDoseUg} से घटकर {ctx.optimizedDoseUg} माइक्रोग्राम रह जाएगी।"
             )
         elif asks_senior_or_asthma:
             spoken = (
-                f"बुजुर्गों और अस्थमा में सुबह और शाम {ctx.peakHour.label} ({ctx.peakHour.pm25} µg/m³) पर बाहर न निकलें और इनहेलर पास रखें। "
-                f"धूप वाले {ctx.cleanestWindow.label} ({ctx.cleanestWindow.avgPm25} µg/m³) समय में सैर या क्लिनिक जाएं, इससे दैनिक लोड {ctx.baselineDoseUg} से घटकर {ctx.optimizedDoseUg} माइक्रोग्राम रह जाता है।"
+                f"बुजुर्गों और अस्थमा में सुबह और शाम {ctx.peakHour.label} "
+                f"({ctx.peakHour.pm25} µg/m³) पर बाहर न निकलें और इनहेलर पास रखें। "
+                f"धूप वाले {ctx.cleanestWindow.label} ({ctx.cleanestWindow.avgPm25} µg/m³) "
+                f"समय में सैर या क्लिनिक जाएं, "
+                f"इससे दैनिक लोड {ctx.baselineDoseUg} से घटकर {ctx.optimizedDoseUg} माइक्रोग्राम रह जाता है।"
             )
         elif asks_health_or_cig:
             spoken = (
-                f"{ctx.cityName} में बिना बदलाव के {ctx.baselineDoseUg} माइक्रोग्राम PM2.5 लगभग {base_cigs} सिगरेट के धुएं के बराबर है। "
+                f"{ctx.cityName} में बिना बदलाव के {ctx.baselineDoseUg} माइक्रोग्राम PM2.5 "
+                f"लगभग {base_cigs} सिगरेट के धुएं के बराबर है। "
                 f"स्मार्ट बदलाव से यह घटकर {ctx.optimizedDoseUg} माइक्रोग्राम (~{opt_cigs} सिगरेट) रह जाता है।"
             )
         elif asks_mask_or_commute and commute_swap:
             spoken = (
-                f"सफर के दौरान N95 मास्क पहनने से आपके रास्ते की खपत घटती है और {commute_swap.estimatedSavingsUg} माइक्रोग्राम की बचत होती है। "
+                f"सफर के दौरान N95 मास्क पहनने से आपके रास्ते की खपत घटती है और "
+                f"{commute_swap.estimatedSavingsUg} माइक्रोग्राम की बचत होती है। "
                 f"कुल मिलाकर आपका दैनिक बजट {ctx.baselineDoseUg} से {ctx.optimizedDoseUg} माइक्रोग्राम तक आ जाता है।"
             )
         elif asks_balcony_or_home:
             spoken = (
-                f"शाम {ctx.peakHour.label} के आसपास प्रदूषण {ctx.peakHour.pm25} तक बढ़ता है, इसलिए शाम को बालकनी बंद रखें। "
-                f"ताज़ी हवा के लिए सिर्फ {ctx.homeVentWindowLabel} के बीच 30 मिनट खिड़की खोलें, जब बाहर PM2.5 करीब {ctx.cleanestWindow.avgPm25} रहता है।"
+                f"शाम {ctx.peakHour.label} के आसपास प्रदूषण {ctx.peakHour.pm25} तक बढ़ता है, "
+                "इसलिए शाम को बालकनी बंद रखें। "
+                f"ताज़ी हवा के लिए सिर्फ {ctx.homeVentWindowLabel} के बीच 30 मिनट खिड़की खोलें, "
+                f"जब बाहर PM2.5 करीब {ctx.cleanestWindow.avgPm25} रहता है।"
             )
         else:
             spoken = (
                 f"{ctx.cityName} में आज सबसे साफ समय {ctx.cleanestWindow.label} है। "
-                f"स्मार्ट बदलाव अपनाने से आपका दैनिक एयर बजट {ctx.baselineDoseUg} से घटकर {ctx.optimizedDoseUg} माइक्रोग्राम ({ctx.savingsPercent}% बचत) हो जाता है।"
+                f"स्मार्ट बदलाव अपनाने से आपका दैनिक एयर बजट {ctx.baselineDoseUg} से घटकर "
+                f"{ctx.optimizedDoseUg} माइक्रोग्राम ({ctx.savingsPercent}% बचत) हो जाता है।"
             )
         summary_points = [
             f"सबसे साफ समय: {ctx.cleanestWindow.label} ({ctx.cleanestWindow.avgPm25} µg/m³)",
@@ -135,83 +152,113 @@ def build_deterministic_grounded_reply(
     elif lang == "hinglish":
         if ctx.isAllDaySevere:
             spoken = (
-                f"Aaj {ctx.cityName} mein har ghante PM2.5 250 se upar hai, isliye shaam ya subah balcony mat kholiye. "
-                f"Outdoor workout ko indoor shift karne se aapka daily intake {ctx.baselineDoseUg} µg se ghatkar {ctx.optimizedDoseUg} µg ({ctx.savingsPercent}% kam) ho jayega."
+                f"Aaj {ctx.cityName} mein har ghante PM2.5 250 se upar hai, "
+                "isliye shaam ya subah balcony mat kholiye. "
+                f"Outdoor workout ko indoor shift karne se aapka daily intake {ctx.baselineDoseUg} µg "
+                f"se ghatkar {ctx.optimizedDoseUg} µg ({ctx.savingsPercent}% kam) ho jayega."
             )
         elif asks_health_or_cig:
             spoken = (
-                f"Aaj {ctx.cityName} mein {ctx.baselineDoseUg} µg PM2.5 approx {base_cigs} cigarettes jitna load deta hai. "
+                f"Aaj {ctx.cityName} mein {ctx.baselineDoseUg} µg PM2.5 approx "
+                f"{base_cigs} cigarettes jitna load deta hai. "
                 f"Smart swaps apply karne par yeh {ctx.optimizedDoseUg} µg (~{opt_cigs} cigarettes) par aa jata hai."
             )
         elif asks_senior_or_asthma:
             spoken = (
-                f"Asthma ya senior parents ke liye subah thand aur shaam {ctx.peakHour.label} peak ({ctx.peakHour.pm25} µg/m³) mein bahar jana avoid karein. "
-                f"Walk aur clinic visit ko {ctx.cleanestWindow.label} ({ctx.cleanestWindow.avgPm25} µg/m³) par shift karne aur khidki band rakhne se load {ctx.baselineDoseUg} µg se {ctx.optimizedDoseUg} µg ho jata hai."
+                f"Asthma ya senior parents ke liye subah thand aur shaam {ctx.peakHour.label} "
+                f"peak ({ctx.peakHour.pm25} µg/m³) mein bahar jana avoid karein. "
+                f"Walk aur clinic visit ko {ctx.cleanestWindow.label} ({ctx.cleanestWindow.avgPm25} µg/m³) "
+                f"par shift karne se load {ctx.baselineDoseUg} µg se {ctx.optimizedDoseUg} µg ho jata hai."
             )
         elif asks_mask_or_commute and commute_swap:
             spoken = (
-                f"Commute par well-fitted N95 mask lagane se aap {commute_swap.estimatedSavingsUg} µg bacha sakte hain. "
-                f"Isse aapka daily total {ctx.baselineDoseUg} µg se {ctx.optimizedDoseUg} µg ({ctx.savingsPercent}% kam) ho jayega."
+                f"Commute par well-fitted N95 mask lagane se aap "
+                f"{commute_swap.estimatedSavingsUg} µg bacha sakte hain. "
+                f"Isse aapka daily total {ctx.baselineDoseUg} µg se {ctx.optimizedDoseUg} µg "
+                f"({ctx.savingsPercent}% kam) ho jayega."
             )
         elif asks_balcony_or_home:
             spoken = (
-                f"Shaam {ctx.peakHour.label} par pollution {ctx.peakHour.pm25} µg/m³ tak peak karta hai, isliye shaam ko balcony band rakhein. "
-                f"Aaj ghar ventilate karne ka sabse safe window {ctx.homeVentWindowLabel} hai, jab bahar PM2.5 sirf {ctx.cleanestWindow.avgPm25} µg/m³ rahega."
+                f"Shaam {ctx.peakHour.label} par pollution {ctx.peakHour.pm25} µg/m³ tak peak karta hai, "
+                "isliye shaam ko balcony band rakhein. "
+                f"Aaj ghar ventilate karne ka sabse safe window {ctx.homeVentWindowLabel} hai, "
+                f"jab bahar PM2.5 sirf {ctx.cleanestWindow.avgPm25} µg/m³ rahega."
             )
         elif asks_run_or_outdoor:
             spoken = (
-                f"Aaj outdoor run ya walk ke liye sabse clean window {ctx.cleanestWindow.label} hai ({ctx.cleanestWindow.avgPm25} µg/m³). "
-                f"Peak hour se shift karne par aapka dose {ctx.baselineDoseUg} µg se {ctx.optimizedDoseUg} µg tak aa sakta hai."
+                f"Aaj outdoor run ya walk ke liye sabse clean window {ctx.cleanestWindow.label} "
+                f"hai ({ctx.cleanestWindow.avgPm25} µg/m³). "
+                f"Peak hour se shift karne par aapka dose {ctx.baselineDoseUg} µg se "
+                f"{ctx.optimizedDoseUg} µg tak aa sakta hai."
             )
         else:
             spoken = (
                 f"{ctx.cityName} mein aaj aapka baseline intake {ctx.baselineDoseUg} µg hai. "
-                f"Cleanest window {ctx.cleanestWindow.label} use karke aur N95 pehen kar aap {ctx.savingsUg} µg ({ctx.savingsPercent}%) bacha sakte hain."
+                f"Cleanest window {ctx.cleanestWindow.label} use karke aur N95 pehen kar "
+                f"aap {ctx.savingsUg} µg ({ctx.savingsPercent}%) bacha sakte hain."
             )
         summary_points = [
             f"Cleanest window: {ctx.cleanestWindow.label} ({ctx.cleanestWindow.avgPm25} µg/m³)",
             f"Evening peak: {ctx.peakHour.label} ({ctx.peakHour.pm25} µg/m³) — windows band rakhein",
-            f"Total savings: {ctx.baselineDoseUg} µg → {ctx.optimizedDoseUg} µg (−{ctx.savingsPercent}% · ~{base_cigs} → {opt_cigs} cig eq.)",
+            (
+                f"Total savings: {ctx.baselineDoseUg} µg → {ctx.optimizedDoseUg} µg "
+                f"(−{ctx.savingsPercent}% · ~{base_cigs} → {opt_cigs} cig eq.)"
+            ),
         ]
     else:
         if ctx.isAllDaySevere:
             spoken = (
                 f"Today is an all-day severe smog episode in {ctx.cityName} with PM2.5 above 250 µg/m³ every hour. "
-                f"Skip outdoor rescheduling, move exercise indoors, and seal windows to cut intake from {ctx.baselineDoseUg} µg to {ctx.optimizedDoseUg} µg (−{ctx.savingsPercent}%)."
+                f"Skip outdoor rescheduling, move exercise indoors, and seal windows to cut intake "
+                f"from {ctx.baselineDoseUg} µg to {ctx.optimizedDoseUg} µg (−{ctx.savingsPercent}%)."
             )
         elif asks_health_or_cig:
             spoken = (
-                f"At {ctx.baselineDoseUg} µg, your unoptimized day in {ctx.cityName} equals roughly {base_cigs} cigarettes of PM2.5 exposure. "
-                f"Applying your swaps drops it to {ctx.optimizedDoseUg} µg (~{opt_cigs} cigarettes), saving {ctx.savingsUg} µg."
+                f"At {ctx.baselineDoseUg} µg, your unoptimized day in {ctx.cityName} equals roughly "
+                f"{base_cigs} cigarettes of PM2.5 exposure. "
+                f"Applying your swaps drops it to {ctx.optimizedDoseUg} µg (~{opt_cigs} cigarettes), "
+                f"saving {ctx.savingsUg} µg."
             )
         elif asks_senior_or_asthma:
             spoken = (
-                f"For seniors with asthma in {ctx.cityName}, keep windows sealed before the {ctx.peakHour.label} peak ({ctx.peakHour.pm25} µg/m³), skip dry sweeping/incense, and keep a reliever inhaler handy. "
-                f"Moving walks and clinic visits to the warmer {ctx.cleanestWindow.label} window ({ctx.cleanestWindow.avgPm25} µg/m³) drops daily exposure from {ctx.baselineDoseUg} µg to {ctx.optimizedDoseUg} µg (−{ctx.savingsPercent}%)."
+                f"For seniors with asthma in {ctx.cityName}, keep windows sealed before the {ctx.peakHour.label} "
+                f"peak ({ctx.peakHour.pm25} µg/m³), skip dry sweeping/incense, and keep a reliever inhaler handy. "
+                f"Moving walks and clinic visits to the warmer {ctx.cleanestWindow.label} window "
+                f"({ctx.cleanestWindow.avgPm25} µg/m³) drops exposure from {ctx.baselineDoseUg} µg "
+                f"to {ctx.optimizedDoseUg} µg (−{ctx.savingsPercent}%)."
             )
         elif asks_mask_or_commute and commute_swap:
             spoken = (
-                f"Adding a well-fitted N95 mask on your commute cuts {commute_swap.estimatedSavingsUg} µg alone (a 75% particle filter factor). "
-                f"Combined with timing shifts, your day drops from {ctx.baselineDoseUg} µg to {ctx.optimizedDoseUg} µg."
+                f"Adding a well-fitted N95 mask on your commute cuts {commute_swap.estimatedSavingsUg} µg alone "
+                "(a 75% particle filter factor). "
+                f"Combined with timing shifts, your day drops from {ctx.baselineDoseUg} µg "
+                f"to {ctx.optimizedDoseUg} µg."
             )
         elif asks_balcony_or_home:
             spoken = (
                 f"Avoid opening balcony doors near the {ctx.peakHour.label} peak ({ctx.peakHour.pm25} µg/m³). "
-                f"Instead, cross-ventilate for 30 minutes during {ctx.homeVentWindowLabel} ({ctx.cleanestWindow.avgPm25} µg/m³), then seal up with {ctx.purifierSummary}."
+                f"Instead, cross-ventilate for 30 minutes during {ctx.homeVentWindowLabel} "
+                f"({ctx.cleanestWindow.avgPm25} µg/m³), then seal up with {ctx.purifierSummary}."
             )
         elif asks_run_or_outdoor:
             spoken = (
-                f"Your safest outdoor exercise window in {ctx.cityName} today is {ctx.cleanestWindow.label} ({ctx.cleanestWindow.avgPm25} µg/m³) "
-                f"when midday dispersion clears trapped smog. That shift helps bring your daily total from {ctx.baselineDoseUg} µg down to {ctx.optimizedDoseUg} µg."
+                f"Your safest outdoor exercise window in {ctx.cityName} today is {ctx.cleanestWindow.label} "
+                f"({ctx.cleanestWindow.avgPm25} µg/m³) when midday dispersion clears trapped smog. "
+                f"That shift brings your daily total from {ctx.baselineDoseUg} µg to {ctx.optimizedDoseUg} µg."
             )
         else:
             spoken = (
-                f"Your {ctx.personaName} baseline in {ctx.cityName} is {ctx.baselineDoseUg} µg against a {ctx.dailyBudgetTargetUg} µg budget. "
-                f"Applying the top swaps centered on the {ctx.cleanestWindow.label} window cuts exposure by {ctx.savingsPercent}% down to {ctx.optimizedDoseUg} µg."
+                f"Your {ctx.personaName} baseline in {ctx.cityName} is {ctx.baselineDoseUg} µg "
+                f"against a {ctx.dailyBudgetTargetUg} µg budget. "
+                f"Applying the top swaps centered on the {ctx.cleanestWindow.label} window "
+                f"cuts exposure by {ctx.savingsPercent}% down to {ctx.optimizedDoseUg} µg."
             )
         summary_points = [
             f"Cleanest outdoor/vent window: {ctx.cleanestWindow.label} ({ctx.cleanestWindow.avgPm25} µg/m³)",
-            f"Daily dose impact: {ctx.baselineDoseUg} µg → {ctx.optimizedDoseUg} µg (−{ctx.savingsPercent}% · ~{base_cigs} → {opt_cigs} cig eq.)",
+            (
+                f"Daily dose impact: {ctx.baselineDoseUg} µg → {ctx.optimizedDoseUg} µg "
+                f"(−{ctx.savingsPercent}% · ~{base_cigs} → {opt_cigs} cig eq.)"
+            ),
         ]
 
     return CoachStructuredResponse(
@@ -229,7 +276,8 @@ COACH_SYSTEM_PROMPT = (
     "RULES: "
     "1) NEVER invent or recalculate PM2.5 numbers; cite ONLY numbers present in the provided pre-computed JSON. "
     "2) If isAllDaySevere is true, recommend indoor substitution instead of outdoor rescheduling. "
-    "3) Detect whether the user spoke in English, Hindi, or Hinglish and reply in the SAME style in 2-3 short spoken sentences. "
+    "3) Detect whether the user spoke in English, Hindi, or Hinglish and reply in the SAME style "
+    "in 2-3 short spoken sentences. "
     "4) Return strict JSON matching the schema."
 )
 
@@ -305,4 +353,3 @@ def ask_gemini_coach(
     except Exception as exc:  # noqa: BLE001 - network/SDK errors fall back safely
         logger.warning("Unexpected Gemini client error; using deterministic fallback: %s", exc)
         return build_deterministic_grounded_reply(question, ctx)
-

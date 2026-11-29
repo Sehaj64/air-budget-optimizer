@@ -113,3 +113,30 @@ def test_api_coach_and_ics_and_location_search():
     loc_res = client.get("/api/locations/search?q=Gurugram")
     assert loc_res.status_code == 200
     assert len(loc_res.json()["results"]) >= 1
+
+
+def test_security_headers_and_input_validation():
+    health_res = client.get("/api/health")
+    assert health_res.status_code == 200
+    assert health_res.headers.get("x-content-type-options") == "nosniff"
+    assert health_res.headers.get("x-frame-options") == "SAMEORIGIN"
+
+    bad_lat = client.get("/api/locations/reverse?lat=999&lon=77")
+    assert bad_lat.status_code == 422
+
+    presets = client.get("/api/presets").json()
+    delhi_hourly = presets["cities"][0]["hourly"]
+    ics_injected = client.post(
+        "/api/notifications/ics",
+        json={
+            "cityName": "Delhi\r\nMETHOD:CANCEL",
+            "slots": [
+                {"id": "morning", "label": "Morning", "time24": "07:00", "enabled": True}
+            ],
+            "hourly": delhi_hourly,
+            "cleanestWindowLabel": "1:00 PM\nBAD:LINE",
+        },
+    )
+    assert ics_injected.status_code == 200
+    assert "\r\nMETHOD:CANCEL" not in ics_injected.text
+    assert "\nBAD:LINE" not in ics_injected.text

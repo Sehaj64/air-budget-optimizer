@@ -23,10 +23,13 @@ jobs:
           node-version: '20'
 
       - name: Install Python dependencies
-        run: pip install -r requirements.txt httpx
+        run: pip install -r requirements.txt httpx flake8
 
       - name: Install Node dependencies
         run: npm ci
+
+      - name: Run flake8 lint check
+        run: flake8 backend streamlit_app.py ui_streamlit app.py
 
       - name: Run Python test suite (engine, FastAPI, Streamlit AppTest)
         run: python -m pytest -v backend/tests

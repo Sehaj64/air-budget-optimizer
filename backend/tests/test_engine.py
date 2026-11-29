@@ -4,7 +4,6 @@ from backend.air_data import get_city_presets, get_persona_schedules, search_loc
 from backend.dose_engine import (
     compute_block_dose,
     evaluate_daily_air_budget,
-    find_cleanest_window,
     is_all_day_severe_smog,
 )
 from backend.gemini_coach import ask_gemini_coach, detect_language
@@ -165,4 +164,3 @@ def test_clean_air_commute_does_not_force_n95():
     commute = [b for b in get_persona_schedules()["commuter"]["blocks"] if b.id == "commute"]
     result = evaluate_daily_air_budget(commute, clean_hourly, 650)
     assert len(result.swapOptions) == 0
-

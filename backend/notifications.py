@@ -1,10 +1,17 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import re
 from typing import List
 
 from .dose_engine import format_hour_label, get_aqi_band
 from .models import HourlyForecastPoint, NotificationSlot
+
+
+def _sanitize_ics_text(value: str) -> str:
+    """Strip CR/LF and escape RFC-5545 delimiters to prevent iCalendar header injection."""
+    cleaned = re.sub(r"[\r\n]+", " ", value).strip()
+    return cleaned.replace("\\", "\\\\").replace(",", "\\,").replace(";", "\\;")
 
 
 def build_slot_message(
@@ -73,25 +80,29 @@ def generate_ics_calendar(
     dtstamp = now_utc.strftime("%Y%m%dT%H%M%SZ")
     today_str = datetime.now().strftime("%Y%m%d")
 
+    safe_city = _sanitize_ics_text(city_name)
+    safe_window = _sanitize_ics_text(cleanest_window_label)
+
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
         "PRODID:-//AirBudget Optimizer//PromptWars AQI Alerts//EN",
         "CALSCALE:GREGORIAN",
         "METHOD:PUBLISH",
-        f"X-WR-CALNAME:AirBudget AQI Check-Ins ({city_name})",
+        f"X-WR-CALNAME:AirBudget AQI Check-Ins ({safe_city})",
     ]
 
     for slot in slots:
         if not slot.enabled:
             continue
-        msg = build_slot_message(slot, hourly, cleanest_window_label)
+        msg = build_slot_message(slot, hourly, safe_window)
         hh, mm = (slot.time24.split(":") + ["00"])[:2]
         hh = hh.zfill(2)
         mm = mm.zfill(2)
         dtstart = f"{today_str}T{hh}{mm}00"
         uid = f"airbudget-{slot.id}-{today_str}@promptwars.local"
-        escaped_body = msg["body"].replace(",", "\\,").replace(";", "\\;")
+        escaped_body = _sanitize_ics_text(msg["body"])
+        escaped_headline = _sanitize_ics_text(msg["headline"])
 
         lines.extend(
             [
@@ -101,7 +112,7 @@ def generate_ics_calendar(
                 f"DTSTART:{dtstart}",
                 "DURATION:PT5M",
                 "RRULE:FREQ=DAILY",
-                f"SUMMARY:AirBudget · {msg['headline']}",
+                f"SUMMARY:AirBudget · {escaped_headline}",
                 f"DESCRIPTION:{escaped_body}",
                 "BEGIN:VALARM",
                 "TRIGGER:PT0M",
@@ -114,4 +125,3 @@ def generate_ics_calendar(
 
     lines.append("END:VCALENDAR")
     return "\r\n".join(lines) + "\r\n"
-

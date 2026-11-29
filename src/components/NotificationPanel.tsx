@@ -80,9 +80,10 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
           <button
             type="button"
             className={`btn btn-sm ${prefs.masterEnabled ? 'btn-primary' : ''}`}
+            aria-pressed={prefs.masterEnabled}
             onClick={toggleMaster}
           >
-            {prefs.masterEnabled ? <Check size={14} /> : null}
+            {prefs.masterEnabled ? <Check size={14} aria-hidden="true" /> : null}
             Daily AQI Alerts: {prefs.masterEnabled ? 'ON' : 'OFF'}
           </button>
           <button

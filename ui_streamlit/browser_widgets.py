@@ -30,7 +30,8 @@ def render_voice_mic_widget() -> None:
     """Render Web Speech API microphone control that captures spoken EN/HI/Hinglish queries."""
     components.html(
         """
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-family:system-ui,-apple-system,sans-serif;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+                    font-family:system-ui,-apple-system,sans-serif;">
           <button id="micBtn" type="button" aria-label="Speak question using microphone" style="
             background:#0f172a;color:#ffffff;border:none;border-radius:8px;
             padding:6px 12px;font-size:12.5px;font-weight:600;cursor:pointer;
@@ -94,7 +95,8 @@ def render_gps_locator_button() -> None:
     """Render browser GPS geolocation button with automatic IP-city fallback."""
     components.html(
         """
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-family:system-ui,-apple-system,sans-serif;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+                    font-family:system-ui,-apple-system,sans-serif;">
           <button id="gpsBtn" type="button" aria-label="Detect my live GPS location" style="
             background:#0d9488;color:#ffffff;border:none;border-radius:8px;
             padding:8px 14px;font-size:13.5px;font-weight:600;cursor:pointer;
@@ -127,8 +129,13 @@ def render_gps_locator_button() -> None:
               window.top.location.assign(u.toString());
               return;
             } catch (e) {}
-            const fallbackHref = '?lat=' + encodeURIComponent(latStr) + '&lon=' + encodeURIComponent(lonStr) + '&locsrc=' + encodeURIComponent(src);
-            status.innerHTML = '<a target="_top" href="' + fallbackHref + '" style="color:#0d9488;font-weight:600;">Click to load detected location →</a>';
+            const fallbackHref =
+              '?lat=' + encodeURIComponent(latStr) +
+              '&lon=' + encodeURIComponent(lonStr) +
+              '&locsrc=' + encodeURIComponent(src);
+            status.innerHTML =
+              '<a target="_top" href="' + fallbackHref +
+              '" style="color:#0d9488;font-weight:600;">Click to load detected location →</a>';
           }
 
           async function fallbackIpLocation() {

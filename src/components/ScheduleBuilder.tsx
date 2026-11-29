@@ -97,8 +97,9 @@ export const ScheduleBuilder: React.FC<ScheduleBuilderProps> = ({
           className="panel-muted add-activity-form"
         >
           <div>
-            <label className="field-label">Activity Name</label>
+            <label htmlFor="new-activity-name" className="field-label">Activity Name</label>
             <input
+              id="new-activity-name"
               className="input-sm"
               style={{ width: '100%' }}
               value={newTitle}
@@ -106,8 +107,9 @@ export const ScheduleBuilder: React.FC<ScheduleBuilderProps> = ({
             />
           </div>
           <div>
-            <label className="field-label">Category</label>
+            <label htmlFor="new-activity-category" className="field-label">Category</label>
             <select
+              id="new-activity-category"
               className="input-sm select-sm"
               style={{ width: '100%' }}
               value={newCategory}
@@ -121,8 +123,9 @@ export const ScheduleBuilder: React.FC<ScheduleBuilderProps> = ({
             </select>
           </div>
           <div>
-            <label className="field-label">Start Time</label>
+            <label htmlFor="new-activity-start" className="field-label">Start Time</label>
             <select
+              id="new-activity-start"
               className="input-sm select-sm"
               style={{ width: '100%' }}
               value={newStart}
@@ -136,8 +139,9 @@ export const ScheduleBuilder: React.FC<ScheduleBuilderProps> = ({
             </select>
           </div>
           <div>
-            <label className="field-label">Hours</label>
+            <label htmlFor="new-activity-hours" className="field-label">Hours</label>
             <input
+              id="new-activity-hours"
               type="number"
               min={0.25}
               max={14}
@@ -221,10 +225,11 @@ export const ScheduleBuilder: React.FC<ScheduleBuilderProps> = ({
                     type="button"
                     className="btn btn-sm"
                     onClick={() => setExpandedId(isExpanded ? null : cb.id)}
+                    aria-expanded={isExpanded}
                     aria-label={`Toggle math & edit for ${cb.title}`}
                   >
-                    <Calculator size={13} />
-                    {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    <Calculator size={13} aria-hidden="true" />
+                    {isExpanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
                   </button>
                 </div>
               </div>
@@ -280,8 +285,9 @@ export const ScheduleBuilder: React.FC<ScheduleBuilderProps> = ({
                       }}
                     >
                       <div>
-                        <label className="field-label">Start Hour</label>
+                        <label htmlFor={`start-${orig.id}`} className="field-label">Start Hour</label>
                         <select
+                          id={`start-${orig.id}`}
                           className="input-sm select-sm"
                           style={{ width: '100%' }}
                           value={orig.startHour}
@@ -297,8 +303,9 @@ export const ScheduleBuilder: React.FC<ScheduleBuilderProps> = ({
                         </select>
                       </div>
                       <div>
-                        <label className="field-label">Duration (hr)</label>
+                        <label htmlFor={`dur-${orig.id}`} className="field-label">Duration (hr)</label>
                         <input
+                          id={`dur-${orig.id}`}
                           type="number"
                           min={0.25}
                           max={16}
@@ -314,8 +321,9 @@ export const ScheduleBuilder: React.FC<ScheduleBuilderProps> = ({
                         />
                       </div>
                       <div>
-                        <label className="field-label">Protection Mode</label>
+                        <label htmlFor={`prot-${orig.id}`} className="field-label">Protection Mode</label>
                         <select
+                          id={`prot-${orig.id}`}
                           className="input-sm select-sm"
                           style={{ width: '100%' }}
                           value={orig.protectionMode}

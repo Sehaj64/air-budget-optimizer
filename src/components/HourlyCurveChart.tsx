@@ -5,6 +5,8 @@ import type {
   HourlyForecastPoint,
 } from '../types/airBudget';
 import { formatHourLabel } from '../engine/doseEngine';
+import { ComparisonBarsView } from './ComparisonBarsView';
+import { CumulativeBudgetSvg } from './CumulativeBudgetSvg';
 
 interface HourlyCurveChartProps {
   hourly: HourlyForecastPoint[];
@@ -47,6 +49,7 @@ function computeHourlyCumulativeSeries(
   return cumulative;
 }
 
+/** Interactive 24-hour PM2.5 curve, cumulative daily budget trajectory, and before/after comparison view. */
 export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
   hourly,
   baselineBlocks,
@@ -72,7 +75,6 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
     [hourly, optimizedBlocks]
   );
 
-  // SVG dimensions for 24-hour curves
   const W = 740;
   const H = 266;
   const padL = 52;
@@ -88,42 +90,11 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
   const linePath = hourly
     .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${xForHour(pt.hour).toFixed(1)} ${yForPm(pt.pm25).toFixed(1)}`)
     .join(' ');
-
   const areaPath =
     linePath +
     ` L ${xForHour(23).toFixed(1)} ${(padT + plotH).toFixed(1)} L ${xForHour(0).toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
 
-  const maxCumUg = Math.max(
-    dailyBudgetTargetUg * 1.15,
-    baseCumulative[23] || 100,
-    optCumulative[23] || 100,
-    100
-  );
-  const yForUg = (ug: number) => padT + plotH - (ug / maxCumUg) * plotH;
-
-  const baseCumPath = baseCumulative
-    .map((ug, hr) => `${hr === 0 ? 'M' : 'L'} ${xForHour(hr).toFixed(1)} ${yForUg(ug).toFixed(1)}`)
-    .join(' ');
-  const optCumPath = optCumulative
-    .map((ug, hr) => `${hr === 0 ? 'M' : 'L'} ${xForHour(hr).toFixed(1)} ${yForUg(ug).toFixed(1)}`)
-    .join(' ');
-  const optCumArea =
-    optCumPath +
-    ` L ${xForHour(23).toFixed(1)} ${(padT + plotH).toFixed(1)} L ${xForHour(0).toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
-
   const hoveredPoint = hoveredHour !== null ? hourly.find((h) => h.hour === hoveredHour) : null;
-
-  // Horizontal bar comparison chart data
-  const maxBlockDose = Math.max(
-    100,
-    ...baselineBlocks.map((b) => b.doseUg),
-    ...optimizedBlocks.map((b) => b.doseUg)
-  );
-
-  const cumStep = maxCumUg > 1400 ? 400 : maxCumUg > 700 ? 250 : 150;
-  const cumGridTicks = [0, cumStep, cumStep * 2, cumStep * 3, cumStep * 4].filter(
-    (v) => v <= maxCumUg
-  );
 
   return (
     <div className="panel">
@@ -149,17 +120,18 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
             {viewMode === 'curve'
               ? isAllDaySevere
                 ? 'All-day severe smog (> 250 µg/m³ every hour) — indoor substitution recommended.'
-                : `Cleanest daytime window: ${cleanestWindow.label} (${cleanestWindow.avgPm25} µg/m³). Hover or tap any hour for NO₂, O₃, and AQI.`
+                : `Cleanest daytime window: ${cleanestWindow.label} (${cleanestWindow.avgPm25} µg/m³). Hover, tap, or focus any hour.`
               : viewMode === 'cumulative'
                 ? `Watch your daily µg intake bend below the ${dailyBudgetTargetUg} µg target line across 24 hours.`
                 : 'Comparison of baseline daily schedule against smart swap optimizations.'}
           </p>
         </div>
 
-        <div className="segmented">
+        <div className="segmented" role="group" aria-label="Chart visualization mode">
           <button
             type="button"
             className={`seg-btn ${viewMode === 'curve' ? 'active' : ''}`}
+            aria-pressed={viewMode === 'curve'}
             onClick={() => setViewMode('curve')}
           >
             24h Curve
@@ -167,6 +139,7 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
           <button
             type="button"
             className={`seg-btn ${viewMode === 'cumulative' ? 'active' : ''}`}
+            aria-pressed={viewMode === 'cumulative'}
             onClick={() => setViewMode('cumulative')}
           >
             Budget Curve
@@ -174,6 +147,7 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
           <button
             type="button"
             className={`seg-btn ${viewMode === 'comparison' ? 'active' : ''}`}
+            aria-pressed={viewMode === 'comparison'}
             onClick={() => setViewMode('comparison')}
           >
             Before vs. After
@@ -197,7 +171,6 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
               </linearGradient>
             </defs>
 
-            {/* Horizontal grid lines */}
             {[0, 60, 100, 200, 250, 300].map((val) => {
               if (val > maxPm) return null;
               const y = yForPm(val);
@@ -220,7 +193,7 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
                     textAnchor="end"
                     fontSize="11"
                     fontFamily="IBM Plex Mono, monospace"
-                    fill={isSevereLine ? '#b91c1c' : '#64748b'}
+                    fill={isSevereLine ? '#b91c1c' : '#475569'}
                   >
                     {val}
                   </text>
@@ -228,7 +201,6 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
               );
             })}
 
-            {/* Severe threshold label */}
             {250 <= maxPm && (
               <text
                 x={W - padR - 4}
@@ -243,7 +215,6 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
               </text>
             )}
 
-            {/* Cleanest window highlight */}
             {!isAllDaySevere && (
               <g>
                 <rect
@@ -268,7 +239,6 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
               </g>
             )}
 
-            {/* Current Hour ("Now") marker */}
             <g>
               <line
                 x1={xForHour(currentHour)}
@@ -279,14 +249,7 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
                 strokeWidth="1.2"
                 strokeDasharray="2 3"
               />
-              <rect
-                x={xForHour(currentHour) - 16}
-                y={padT - 16}
-                width={32}
-                height={15}
-                rx={4}
-                fill="#0f172a"
-              />
+              <rect x={xForHour(currentHour) - 16} y={padT - 16} width={32} height={15} rx={4} fill="#0f172a" />
               <text
                 x={xForHour(currentHour)}
                 y={padT - 5.5}
@@ -300,7 +263,6 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
               </text>
             </g>
 
-            {/* Shaded active outdoor/commute blocks */}
             {activeBlocks
               .filter((b) => b.category === 'outdoor_exercise' || b.category === 'commute' || b.category === 'errand')
               .map((b) => {
@@ -311,15 +273,7 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
                 const color = swapsApplied ? '#0d9488' : '#d97706';
                 return (
                   <g key={b.id}>
-                    <rect
-                      x={x1}
-                      y={padT + plotH - 22}
-                      width={w}
-                      height={18}
-                      rx={4}
-                      fill={color}
-                      fillOpacity="0.9"
-                    />
+                    <rect x={x1} y={padT + plotH - 22} width={w} height={18} rx={4} fill={color} fillOpacity="0.9" />
                     <text
                       x={x1 + w / 2}
                       y={padT + plotH - 9}
@@ -335,7 +289,6 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
                 );
               })}
 
-            {/* Area & Line */}
             <path d={areaPath} fill="url(#pmAreaGrad)" />
             <path
               d={linePath}
@@ -345,7 +298,6 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
               strokeLinejoin="round"
             />
 
-            {/* Interactive hover points */}
             {hourly.map((pt) => {
               const cx = xForHour(pt.hour);
               const cy = yForPm(pt.pm25);
@@ -371,15 +323,19 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
                     stroke="#ffffff"
                     strokeWidth="1.5"
                   />
-                  {/* Larger invisible hit target */}
                   <rect
                     x={cx - plotW / 48}
                     y={padT}
                     width={plotW / 24}
                     height={plotH}
                     fill="transparent"
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`${formatHourLabel(pt.hour)}: PM2.5 ${pt.pm25} µg/m³, AQI ${pt.aqi}`}
                     style={{ cursor: 'crosshair' }}
                     onMouseEnter={() => setHoveredHour(pt.hour)}
+                    onFocus={() => setHoveredHour(pt.hour)}
+                    onBlur={() => setHoveredHour(null)}
                     onClick={() => setHoveredHour((prev) => (prev === pt.hour ? null : pt.hour))}
                     onMouseLeave={() => setHoveredHour(null)}
                   />
@@ -387,7 +343,6 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
               );
             })}
 
-            {/* X-axis labels */}
             {[0, 3, 6, 9, 12, 15, 18, 21, 23].map((hr) => (
               <text
                 key={hr}
@@ -403,8 +358,9 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
             ))}
           </svg>
 
-          {/* Hover readout strip */}
           <div
+            role="status"
+            aria-live="polite"
             style={{
               marginTop: 8,
               padding: '8px 12px',
@@ -435,214 +391,20 @@ export const HourlyCurveChart: React.FC<HourlyCurveChartProps> = ({
               </>
             ) : (
               <span style={{ color: 'var(--mute)' }}>
-                Hover or tap any hour to inspect PM2.5, PM10, NO₂, O₃, and AQI.
+                Hover, tap, or tab to any hour to inspect PM2.5, PM10, NO₂, O₃, and AQI.
                 Orange/Teal pills mark active commute &amp; outdoor exercise blocks.
               </span>
             )}
           </div>
         </div>
       ) : viewMode === 'cumulative' ? (
-        <div>
-          <svg
-            viewBox={`0 0 ${W} ${H}`}
-            width="100%"
-            role="img"
-            aria-label="Cumulative 24-hour inhaled PM2.5 budget comparison"
-            style={{ display: 'block', overflow: 'visible' }}
-          >
-            <defs>
-              <linearGradient id="optCumGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#0d9488" stopOpacity="0.22" />
-                <stop offset="100%" stopColor="#0d9488" stopOpacity="0.02" />
-              </linearGradient>
-            </defs>
-
-            {cumGridTicks.map((val) => {
-              const y = yForUg(val);
-              return (
-                <g key={val}>
-                  <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="#e2e8f0" strokeWidth="1" />
-                  <text
-                    x={padL - 8}
-                    y={y + 4}
-                    textAnchor="end"
-                    fontSize="11"
-                    fontFamily="IBM Plex Mono, monospace"
-                    fill="#64748b"
-                  >
-                    {val}
-                  </text>
-                </g>
-              );
-            })}
-
-            {/* Daily budget target line */}
-            <g>
-              <line
-                x1={padL}
-                y1={yForUg(dailyBudgetTargetUg)}
-                x2={W - padR}
-                y2={yForUg(dailyBudgetTargetUg)}
-                stroke="#0f172a"
-                strokeWidth="1.5"
-                strokeDasharray="5 4"
-              />
-              <text
-                x={padL + 6}
-                y={yForUg(dailyBudgetTargetUg) - 6}
-                fontSize="10.5"
-                fontWeight="600"
-                fontFamily="IBM Plex Mono, monospace"
-                fill="#0f172a"
-              >
-                Daily Budget Cap: {dailyBudgetTargetUg} µg
-              </text>
-            </g>
-
-            {/* Optimized area + line */}
-            <path d={optCumArea} fill="url(#optCumGrad)" />
-            <path
-              d={baseCumPath}
-              fill="none"
-              stroke="#d97706"
-              strokeWidth="2.4"
-              strokeDasharray="6 4"
-            />
-            <path
-              d={optCumPath}
-              fill="none"
-              stroke="#0d9488"
-              strokeWidth="2.8"
-            />
-
-            {/* End labels */}
-            <circle cx={xForHour(23)} cy={yForUg(baseCumulative[23] ?? 0)} r={4.5} fill="#d97706" />
-            <text
-              x={xForHour(23) - 8}
-              y={yForUg(baseCumulative[23] ?? 0) - 8}
-              textAnchor="end"
-              fontSize="11"
-              fontWeight="700"
-              fontFamily="IBM Plex Mono, monospace"
-              fill="#92400e"
-            >
-              Baseline: {baseCumulative[23] ?? 0} µg
-            </text>
-
-            <circle cx={xForHour(23)} cy={yForUg(optCumulative[23] ?? 0)} r={4.5} fill="#0d9488" />
-            <text
-              x={xForHour(23) - 8}
-              y={yForUg(optCumulative[23] ?? 0) + 15}
-              textAnchor="end"
-              fontSize="11"
-              fontWeight="700"
-              fontFamily="IBM Plex Mono, monospace"
-              fill="#115e59"
-            >
-              With Swaps: {optCumulative[23] ?? 0} µg
-            </text>
-
-            {[0, 3, 6, 9, 12, 15, 18, 21, 23].map((hr) => (
-              <text
-                key={hr}
-                x={xForHour(hr)}
-                y={H - 10}
-                textAnchor="middle"
-                fontSize="11"
-                fontFamily="IBM Plex Mono, monospace"
-                fill="#475569"
-              >
-                {hr === 0 ? '12a' : hr === 12 ? '12p' : hr < 12 ? `${hr}a` : `${hr - 12}p`}
-              </text>
-            ))}
-          </svg>
-          <div
-            style={{
-              marginTop: 8,
-              padding: '8px 12px',
-              borderRadius: 8,
-              background: 'var(--surface)',
-              border: '1px solid var(--hair-light)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 10,
-              fontSize: 12.5,
-            }}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ width: 14, height: 3, background: '#d97706', display: 'inline-block' }} />
-              Unoptimized Baseline Trajectory
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--accent-dark)', fontWeight: 600 }}>
-              <span style={{ width: 14, height: 3, background: '#0d9488', display: 'inline-block' }} />
-              Smart Swaps Trajectory
-            </span>
-          </div>
-        </div>
+        <CumulativeBudgetSvg
+          baseCumulative={baseCumulative}
+          optCumulative={optCumulative}
+          dailyBudgetTargetUg={dailyBudgetTargetUg}
+        />
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 4 }}>
-          {baselineBlocks.map((base, idx) => {
-            const opt = optimizedBlocks[idx] ?? base;
-            const basePct = Math.max(4, (base.doseUg / maxBlockDose) * 100);
-            const optPct = Math.max(4, (opt.doseUg / maxBlockDose) * 100);
-            const saved = base.doseUg - opt.doseUg;
-            return (
-              <div key={base.id} style={{ borderBottom: '1px solid var(--hair-light)', paddingBottom: 12 }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'baseline',
-                    marginBottom: 6,
-                    gap: 8,
-                  }}
-                >
-                  <span style={{ fontWeight: 600, fontSize: 14 }}>{base.title}</span>
-                  <span className="mono" style={{ fontSize: 12.5, color: saved > 0 ? 'var(--accent-dark)' : 'var(--mute)' }}>
-                    {saved > 0 ? `−${saved} µg saved` : 'Fixed block'}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{ width: 66, fontSize: 11.5, color: 'var(--mute)' }}>Baseline</span>
-                    <div style={{ flex: 1, background: 'var(--band)', height: 14, borderRadius: 4, overflow: 'hidden' }}>
-                      <div
-                        style={{
-                          width: `${basePct}%`,
-                          height: '100%',
-                          background: saved > 0 ? 'var(--amber)' : '#94a3b8',
-                        }}
-                      />
-                    </div>
-                    <span className="mono" style={{ width: 64, textAlign: 'right', fontSize: 12.5 }}>
-                      {base.doseUg} µg
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{ width: 66, fontSize: 11.5, color: 'var(--accent-dark)', fontWeight: 600 }}>
-                      Optimized
-                    </span>
-                    <div style={{ flex: 1, background: 'var(--band)', height: 14, borderRadius: 4, overflow: 'hidden' }}>
-                      <div
-                        style={{
-                          width: `${optPct}%`,
-                          height: '100%',
-                          background: 'var(--accent)',
-                          transition: 'width 0.35s ease',
-                        }}
-                      />
-                    </div>
-                    <span className="mono" style={{ width: 64, textAlign: 'right', fontSize: 12.5, fontWeight: 600, color: 'var(--accent-dark)' }}>
-                      {opt.doseUg} µg
-                    </span>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <ComparisonBarsView baselineBlocks={baselineBlocks} optimizedBlocks={optimizedBlocks} />
       )}
     </div>
   );

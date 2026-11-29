@@ -368,7 +368,8 @@ def main() -> None:
                         swap.id not in st.session_state.disabled_swaps
                     )
                 st.checkbox(
-                    f"**{swap.activityTitle}** · {swap.baselineDoseUg} → {swap.optimizedDoseUg} µg (−{swap.estimatedSavingsUg} µg)",
+                    f"**{swap.activityTitle}** · {swap.baselineDoseUg} → {swap.optimizedDoseUg} µg "
+                    f"(−{swap.estimatedSavingsUg} µg)",
                     key=chk_key,
                     on_change=_on_swap_checkbox_toggle,
                     args=(swap.id, all_swap_ids),

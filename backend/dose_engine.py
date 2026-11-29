@@ -244,8 +244,8 @@ def evaluate_daily_air_budget(
                         estimatedSavingsUg=savings,
                         plainReason=(
                             f"Shift from {format_hour_label(orig.startHour)} ({base.avgPm25} µg/m³) "
-                            f"to the {format_hour_label(best_win.startHour)} clean window ({opt_computed.avgPm25} µg/m³)"
-                            f"{mask_note} to cut {savings} µg."
+                            f"to the {format_hour_label(best_win.startHour)} clean window "
+                            f"({opt_computed.avgPm25} µg/m³){mask_note} to cut {savings} µg."
                         ),
                     )
                 )

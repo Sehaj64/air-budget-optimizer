@@ -69,8 +69,10 @@ def render_assistant_chatbot(
             st.markdown(
                 f"Namaste! I'm your grounded **AirBudget Assistant** for **{active_location_name}** "
                 f"(*{persona_name}*).\n\n"
-                f"• **Today's budget:** `{budget_result.baselineDoseUg} µg` → **`{budget_result.optimizedDoseUg} µg`** (`−{budget_result.savingsPercent}%`)\n"
-                f"• **Cleanest window:** `{budget_result.cleanestWindow.label}` (`{budget_result.cleanestWindow.avgPm25} µg/m³`)"
+                f"• **Today's budget:** `{budget_result.baselineDoseUg} µg` → "
+                f"**`{budget_result.optimizedDoseUg} µg`** (`−{budget_result.savingsPercent}%`)\n"
+                f"• **Cleanest window:** `{budget_result.cleanestWindow.label}` "
+                f"(`{budget_result.cleanestWindow.avgPm25} µg/m³`)"
             )
 
         for turn in st.session_state.coach_history:

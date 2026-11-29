@@ -9,7 +9,7 @@ import urllib.parse
 import urllib.request
 
 from .dose_engine import format_hour_label, pm25_to_indian_aqi
-from .models import CityId, CityPreset, HourlyForecastPoint, PersonaId, ScheduleBlock
+from .models import CityPreset, HourlyForecastPoint, PersonaId, ScheduleBlock
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +29,7 @@ def _https_json_request(
     req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
     with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - scheme verified above
         return json.loads(resp.read().decode("utf-8"))
+
 
 CITY_COORDS: Dict[str, tuple[float, float, str, str]] = {
     "delhi": (28.6139, 77.2090, "Delhi NCR", "Winter inversion + morning/evening traffic rush"),
@@ -96,7 +97,10 @@ def get_city_presets() -> List[CityPreset]:
             regionLabel="North India · Winter Inversion",
             lat=28.6139,
             lon=77.2090,
-            description="Reference winter urban day: 9 AM commute peak (220 µg/m³), 1:30 PM clean window (95 µg/m³), 6 PM inversion buildup (210 µg/m³).",
+            description=(
+                "Reference winter urban day: 9 AM commute peak (220 µg/m³), "
+                "1:30 PM clean window (95 µg/m³), 6 PM inversion buildup (210 µg/m³)."
+            ),
             hourly=_build_hourly(DELHI_PM25, 42, 28),
         ),
         CityPreset(
@@ -105,7 +109,10 @@ def get_city_presets() -> List[CityPreset]:
             regionLabel="South India · Corridor Traffic",
             lat=12.9716,
             lon=77.5946,
-            description="Moderate urban traffic profile with clean afternoon dispersion (42–44 µg/m³) and rush-hour spikes.",
+            description=(
+                "Moderate urban traffic profile with clean afternoon dispersion "
+                "(42–44 µg/m³) and rush-hour spikes."
+            ),
             hourly=_build_hourly(BENGALURU_PM25, 34, 36),
         ),
         CityPreset(
@@ -123,7 +130,10 @@ def get_city_presets() -> List[CityPreset]:
             regionLabel="Edge Case · PM2.5 > 250 All Day",
             lat=28.6692,
             lon=77.4538,
-            description="All-day severe smog episode where every hour exceeds 250 µg/m³—triggers indoor substitution instead of outdoor rescheduling.",
+            description=(
+                "All-day severe smog episode where every hour exceeds 250 µg/m³—"
+                "triggers indoor substitution instead of outdoor rescheduling."
+            ),
             hourly=_build_hourly(SEVERE_PM25, 68, 24),
         ),
     ]
@@ -387,13 +397,17 @@ def fetch_live_google_aq(
                 hr = datetime.fromisoformat(dt_str.replace("Z", "+00:00")).hour
             except ValueError:
                 hr = len(by_hour) % 24
-            pollutants = {p.get("code"): p.get("concentration", {}).get("value", 0.0) for p in item.get("pollutants", [])}
+            pollutants = {
+                p.get("code"): p.get("concentration", {}).get("value", 0.0)
+                for p in item.get("pollutants", [])
+            }
             pm25 = float(pollutants.get("pm25", 35.0))
             pm10 = float(pollutants.get("pm10", pm25 * 1.45))
             no2 = float(pollutants.get("no2", 22.0))
             o3 = float(pollutants.get("o3", 30.0))
             indexes = item.get("indexes") or []
-            aqi_val = int(indexes[0].get("aqi", pm25_to_indian_aqi(pm25))) if indexes else pm25_to_indian_aqi(pm25)
+            fallback_aqi = pm25_to_indian_aqi(pm25)
+            aqi_val = int(indexes[0].get("aqi", fallback_aqi)) if indexes else fallback_aqi
             by_hour[hr] = HourlyForecastPoint(
                 hour=hr,
                 label=format_hour_label(hr),
