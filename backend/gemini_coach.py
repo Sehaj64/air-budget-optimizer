@@ -203,6 +203,27 @@ def build_deterministic_grounded_reply(
     )
 
 
+COACH_SYSTEM_PROMPT = (
+    "You are the Personal Air Budget Schedule Coach. "
+    "RULES: "
+    "1) NEVER invent or recalculate PM2.5 numbers; cite ONLY numbers present in the provided pre-computed JSON. "
+    "2) If isAllDaySevere is true, recommend indoor substitution instead of outdoor rescheduling. "
+    "3) Detect whether the user spoke in English, Hindi, or Hinglish and reply in the SAME style in 2-3 short spoken sentences. "
+    "4) Return strict JSON matching the schema."
+)
+
+COACH_RESPONSE_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "language": {"type": "STRING", "enum": ["en", "hi", "hinglish"]},
+        "spokenReply": {"type": "STRING"},
+        "summaryPoints": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "groundedNumbersCited": {"type": "ARRAY", "items": {"type": "STRING"}},
+    },
+    "required": ["language", "spokenReply", "summaryPoints", "groundedNumbersCited"],
+}
+
+
 def ask_gemini_coach(
     question: str,
     ctx: CoachContextPayload,
@@ -225,14 +246,6 @@ def ask_gemini_coach(
 
         client = genai.Client(api_key=api_key)
         lang_hint = detect_language(question)
-        system_prompt = (
-            "You are the Personal Air Budget Schedule Coach. "
-            "RULES: "
-            "1) NEVER invent or recalculate PM2.5 numbers; cite ONLY numbers present in the provided pre-computed JSON. "
-            "2) If isAllDaySevere is true, recommend indoor substitution instead of outdoor rescheduling. "
-            "3) Detect whether the user spoke in English, Hindi, or Hinglish and reply in the SAME style in 2-3 short spoken sentences. "
-            "4) Return strict JSON matching the schema."
-        )
         user_prompt = (
             f"Detected user style hint: {lang_hint}\n"
             f"User question: {question}\n\n"
@@ -243,29 +256,26 @@ def ask_gemini_coach(
             model="gemini-2.5-flash",
             contents=user_prompt,
             config=types.GenerateContentConfig(
-                system_instruction=system_prompt,
+                system_instruction=COACH_SYSTEM_PROMPT,
                 temperature=0.2,
                 response_mime_type="application/json",
-                response_schema={
-                    "type": "OBJECT",
-                    "properties": {
-                        "language": {"type": "STRING", "enum": ["en", "hi", "hinglish"]},
-                        "spokenReply": {"type": "STRING"},
-                        "summaryPoints": {"type": "ARRAY", "items": {"type": "STRING"}},
-                        "groundedNumbersCited": {"type": "ARRAY", "items": {"type": "STRING"}},
-                    },
-                    "required": ["language", "spokenReply", "summaryPoints", "groundedNumbersCited"],
-                },
+                response_schema=COACH_RESPONSE_SCHEMA,
             ),
         )
         parsed = json.loads(response.text or "{}")
         fallback = build_deterministic_grounded_reply(question, ctx)
+        lang_val = parsed.get("language")
+        if lang_val not in ("en", "hi", "hinglish"):
+            lang_val = fallback.language
+        spoken_val = (parsed.get("spokenReply") or "").strip() or fallback.spokenReply
+        summary_val = parsed.get("summaryPoints") or fallback.summaryPoints
+        cited_val = parsed.get("groundedNumbersCited") or fallback.groundedNumbersCited
         return CoachStructuredResponse(
-            language=parsed.get("language", fallback.language),
-            spokenReply=parsed.get("spokenReply", fallback.spokenReply),
-            summaryPoints=parsed.get("summaryPoints", fallback.summaryPoints),
+            language=lang_val,
+            spokenReply=spoken_val,
+            summaryPoints=summary_val,
             highlightedSwaps=fallback.highlightedSwaps,
-            groundedNumbersCited=parsed.get("groundedNumbersCited", fallback.groundedNumbersCited),
+            groundedNumbersCited=cited_val,
             source="gemini",
         )
     except Exception:

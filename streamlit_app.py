@@ -23,7 +23,11 @@ from backend.dose_engine import (
     evaluate_daily_air_budget,
     format_hour_label,
 )
-from backend.gemini_coach import ask_gemini_coach
+from backend.gemini_coach import (
+    COACH_RESPONSE_SCHEMA,
+    COACH_SYSTEM_PROMPT,
+    ask_gemini_coach,
+)
 from backend.home_advisor import evaluate_home_advisor
 from backend.models import (
     ActivityCategory,
@@ -428,8 +432,20 @@ budget_result = evaluate_daily_air_budget(
 hdr_left, hdr_right = st.columns([3, 1.4])
 with hdr_left:
     st.title("Personal Air Budget & Schedule Optimizer")
+    coach_mode_badge = "Gemini 2.5 Flash Structured JSON" if gemini_key_input.strip() else "Grounded Deterministic Coach (Zero-Key Ready)"
+    aq_mode_badge = "Google Maps AQ + Open-Meteo" if google_aq_key_input.strip() else "Live Open-Meteo + GPS"
+    st.markdown(
+        f"""
+        <div style="margin-bottom:6px;">
+          <span class="air-pill">🧠 {coach_mode_badge}</span>
+          <span class="air-pill amber">🌍 {aq_mode_badge}</span>
+          <span class="air-pill">⚙️ Python Deterministic Dose Engine</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     st.caption(
-        "Live GPS & global city AQI · Deterministic PM2.5 inhaled-dose math · Smart swaps · Zero-hardware home advisor · Multilingual voice coach"
+        "Turn static AQI into an actionable microgram (µg) daily budget — built for Google / Hack2skill PromptWars."
     )
 with hdr_right:
     st.markdown("<div style='height:14px'></div>", unsafe_allow_html=True)
@@ -490,15 +506,17 @@ with st.container(border=True):
                     else:
                         st.warning("Could not fetch Open-Meteo data for that city.")
 
-    # Quick one-click Live Metro Chips + Severe Edge Case button
-    chip_cols = st.columns(len(QUICK_LIVE_CITIES) + 1)
+    # Quick one-click Live Metro Chips + Severe Edge Case button (4x2 clean grid)
+    row1_cols = st.columns(4)
+    row2_cols = st.columns(4)
+    all_chip_cols = row1_cols + row2_cols
     for idx, city_item in enumerate(QUICK_LIVE_CITIES):
-        if chip_cols[idx].button(city_item["label"], key=f"qlive-{idx}", width="stretch"):
+        if all_chip_cols[idx].button(city_item["label"], key=f"qlive-{idx}", width="stretch"):
             if _apply_live_location(city_item["lat"], city_item["lon"], city_item["name"]):
                 st.rerun()
             else:
                 st.warning(f"Could not reach Open-Meteo for {city_item['name']}.")
-    if chip_cols[-1].button("⚠️ Severe >250", key="q-severe", width="stretch"):
+    if all_chip_cols[7].button("⚠️ Severe >250", key="q-severe", width="stretch"):
         st.query_params.clear()
         st.session_state.city_id = "severe"
         st.session_state.live_hourly = None
@@ -714,13 +732,14 @@ with hero_right:
 st.divider()
 
 # Main interactive tabs
-tab_charts, tab_schedule, tab_coach, tab_home_alerts, tab_map = st.tabs(
+tab_charts, tab_schedule, tab_coach, tab_home_alerts, tab_map, tab_arch = st.tabs(
     [
         "📈 24h Curve & Budget Trajectory",
         "🗓️ Daily Schedule & Formula Math",
         "🎙️ Grounded Multilingual Voice Coach",
         "🏠 Home Advisor & Phone .ICS Alerts",
         "🗺️ Live Location Telemetry & Map",
+        "🛡️ Google AI & Prompt Guardrails",
     ]
 )
 
@@ -780,6 +799,32 @@ with tab_charts:
             strokeDash=[3, 3], color="#0d9488", strokeWidth=2
         ).encode(x="x:Q")
         layers.append(now_rule)
+
+        # Overlay active outdoor/commute blocks so judges see schedule timing shifts on the curve
+        outdoor_rows = []
+        for b in effective_blocks:
+            if b.category in ("outdoor_exercise", "commute", "errand"):
+                s_hr = max(0.0, min(23.0, b.startHour))
+                e_hr = min(23.0, s_hr + b.durationHours)
+                tag = "Run" if b.category == "outdoor_exercise" else "Ride" if b.category == "commute" else "Walk"
+                outdoor_rows.append(
+                    {
+                        "x": s_hr,
+                        "x2": max(s_hr + 0.45, e_hr),
+                        "y": 0,
+                        "y2": 28,
+                        "Activity": f"{tag}: {b.title} ({b.doseUg} µg)",
+                    }
+                )
+        if outdoor_rows:
+            df_out = pd.DataFrame(outdoor_rows)
+            blk_color = "#0d9488" if st.session_state.swaps_applied else "#d97706"
+            blk_rects = (
+                alt.Chart(df_out)
+                .mark_rect(opacity=0.88, color=blk_color, cornerRadius=3)
+                .encode(x="x:Q", x2="x2:Q", y="y:Q", y2="y2:Q", tooltip=["Activity"])
+            )
+            layers.append(blk_rects)
 
         severe_rule = alt.Chart(pd.DataFrame({"y": [250]})).mark_rule(
             strokeDash=[5, 4], color="#dc2626"
@@ -1131,3 +1176,63 @@ with tab_map:
         f"Coordinates: {active_lat:.4f}°N, {active_lon:.4f}°E · Source: {st.session_state.live_source}. "
         "Click 'Use My Live GPS Location' above or search any city worldwide to update live local air telemetry."
     )
+
+# Google AI & Prompt Engineering Guardrails Tab
+with tab_arch:
+    st.subheader("Google AI Architecture & Four Prompt Engineering Guardrails")
+    st.caption(
+        "Built for Hack2skill PromptWars — separating deterministic environmental physics from grounded Gemini language generation."
+    )
+
+    arch_cols = st.columns(4)
+    arch_cols[0].info("**1. Air APIs & GPS**\n\nGoogle Maps Air Quality API (`forecast:lookup`) + zero-key Open-Meteo 24h + browser GPS/IP.")
+    arch_cols[1].success("**2. Python Dose Engine**\n\n`PM2.5 × Ventilation × Duration × PF` computes exact µg intake & swaps.")
+    arch_cols[2].info("**3. Gemini 2.5 Flash**\n\nReceives ONLY pre-computed JSON; strict `response_schema` in EN / HI / Hinglish.")
+    arch_cols[3].warning("**4. Swaps & .ICS Alerts**\n\nOne-click schedule swaps, Home CADR advisor, and recurring `.ICS` reminders.")
+
+    g1, g2 = st.columns(2)
+    with g1:
+        with st.container(border=True):
+            st.markdown("**Guardrail 1 · Separate Math From Language**")
+            st.write(
+                "LLMs never compute PM2.5 doses in prose. `dose_engine.py` calculates `baselineDoseUg`, `optimizedDoseUg`, "
+                "`cleanestWindow`, and `swapOptions` deterministically, passing a strict JSON payload to Gemini."
+            )
+        with st.container(border=True):
+            st.markdown("**Guardrail 3 · Grounded Multilingual Voice (EN / HI / Hinglish)**")
+            st.write(
+                "Detects English, Devanagari Hindi, or Romanized Hinglish (`Kya main shaam ko balcony khol sakta hoon?`) "
+                "and replies in 2–3 spoken sentences citing exact JSON numbers."
+            )
+    with g2:
+        with st.container(border=True):
+            st.markdown("**Guardrail 2 · Enforce Strict JSON `response_schema`**")
+            st.write(
+                "Gemini 2.5 Flash uses `response_mime_type='application/json'` and schema validation, with instant "
+                "deterministic fallback when offline or without an API key."
+            )
+        with st.container(border=True):
+            st.markdown("**Guardrail 4 · Severe Smog (`>250 µg/m³` All Day) Edge Case**")
+            st.write(
+                "When every hour exceeds 250 µg/m³, outdoor rescheduling is disabled automatically and swapped to "
+                "indoor substitution + HEPA filtration."
+            )
+
+    st.markdown("#### Shareable Daily Air Plan Summary (Copy for Judges / WhatsApp)")
+    summary_text = "\n".join(
+        [
+            f"AirBudget Plan · {active_location_name} ({persona_map[st.session_state.persona_id]['name']})",
+            f"Baseline: {budget_result.baselineDoseUg} µg → Current Plan: {displayed_dose} µg (−{effective_savings_pct}% | ~{disp_cigs:.1f} cig-eq.)",
+            f"Cleanest Window: {budget_result.cleanestWindow.label} ({budget_result.cleanestWindow.avgPm25} µg/m³)",
+            *[f"• {s.activityTitle}: {s.plainReason}" for s in budget_result.swapOptions],
+        ]
+    )
+    st.code(summary_text, language="text")
+
+    with st.expander("Inspect Gemini System Instruction, JSON Schema & Live Context"):
+        st.markdown("**System Instruction (`COACH_SYSTEM_PROMPT`):**")
+        st.code(COACH_SYSTEM_PROMPT, language="text")
+        st.markdown("**Structured Output Schema (`COACH_RESPONSE_SCHEMA`):**")
+        st.json(COACH_RESPONSE_SCHEMA)
+        st.markdown("**Live Pre-Computed Context Passed to Coach:**")
+        st.json(coach_ctx.model_dump())
