@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: air-budget-optimizer
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false

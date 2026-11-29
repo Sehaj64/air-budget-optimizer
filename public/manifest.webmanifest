@@ -1,0 +1,10 @@
+{
+  "name": "AirBudget — Personal Air Budget & Schedule Optimizer",
+  "short_name": "AirBudget",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0D9488",
+  "description": "Cut daily PM2.5 inhaled dose with smart schedule swaps, home ventilation guidance, and time-of-day AQI check-ins."
+}
+
