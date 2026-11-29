@@ -132,10 +132,11 @@ def find_cleanest_window(
     max_hour: float = 21.0,
 ) -> CleanestWindow:
     best_start = min_hour
-    best_pm25 = float("inf")
-    best_aqi = float("inf")
+    if duration_hours <= 0 or min_hour + duration_hours > max_hour + 0.001:
+        raise ValueError("Activity does not fit the search window")
+    best_pm25, best_aqi = sample_window_air(hourly, min_hour, duration_hours)
 
-    h = min_hour
+    h = min_hour + 0.5
     while h <= max_hour - duration_hours + 0.001:
         avg_pm25, avg_aqi = sample_window_air(hourly, h, duration_hours)
         if avg_pm25 < best_pm25:
@@ -170,6 +171,166 @@ def find_peak_hour(hourly: List[HourlyForecastPoint]) -> PeakHourInfo:
     )
 
 
+BlockDecision = tuple[ComputedBlockDose, SwapOption | None]
+
+
+def _outdoor_swap(
+    orig: ScheduleBlock, base: ComputedBlockDose, hourly: List[HourlyForecastPoint], all_day_severe: bool,
+) -> BlockDecision:
+    if all_day_severe and orig.canSubstituteIndoor:
+        sub_block = orig.model_copy(
+            update={
+                "title": orig.indoorSubstituteTitle
+                or f"{orig.title} (Indoor Substitution)",
+                "ventilationRateM3Hr": orig.ventilationRateM3Hr * 0.72,
+                "protectionMode": "indoors_hepa",
+            }
+        )
+        opt_computed = compute_block_dose(sub_block, hourly)
+        savings = max(0, base.doseUg - opt_computed.doseUg)
+        if savings > 0:
+            return opt_computed, SwapOption(
+                id=f"swap-{orig.id}",
+                activityId=orig.id,
+                activityTitle=orig.title,
+                swapType="indoor_substitute",
+                suggestedStartHour=sub_block.startHour,
+                suggestedProtectionMode=sub_block.protectionMode,
+                suggestedTitle=sub_block.title,
+                baselineDoseUg=base.doseUg,
+                optimizedDoseUg=opt_computed.doseUg,
+                estimatedSavingsUg=savings,
+                plainReason=(
+                    f"All-day severe smog (every hour > 250 µg/m³): no outdoor window is safe. "
+                    f"Move workout indoors with HEPA air filtration to save {savings} µg."
+                ),
+            )
+        return base, None
+
+    if orig.durationHours > 14:
+        return base, None
+    best_win = find_cleanest_window(hourly, orig.durationHours, 6.0, 20.0)
+    needs_mask = best_win.avgPm25 > 160 and orig.protectionMode == "none"
+    next_mode: ProtectionMode = "n95" if needs_mask else orig.protectionMode
+    shifted_block = orig.model_copy(
+        update={"startHour": best_win.startHour, "protectionMode": next_mode}
+    )
+    opt_computed = compute_block_dose(shifted_block, hourly)
+    savings = max(0, base.doseUg - opt_computed.doseUg)
+
+    if savings >= 10:
+        mask_note = " with an N95 mask" if needs_mask else ""
+        return opt_computed, SwapOption(
+            id=f"swap-{orig.id}",
+            activityId=orig.id,
+            activityTitle=orig.title,
+            swapType="reschedule",
+            suggestedStartHour=best_win.startHour,
+            suggestedProtectionMode=next_mode,
+            baselineDoseUg=base.doseUg,
+            optimizedDoseUg=opt_computed.doseUg,
+            estimatedSavingsUg=savings,
+            plainReason=(
+                f"Shift from {format_hour_label(orig.startHour)} ({base.avgPm25} µg/m³) "
+                f"to the {format_hour_label(best_win.startHour)} clean window "
+                f"({opt_computed.avgPm25} µg/m³){mask_note} to cut {savings} µg."
+            ),
+        )
+    return base, None
+
+
+def _commute_swap(orig: ScheduleBlock, base: ComputedBlockDose, hourly: List[HourlyForecastPoint]) -> BlockDecision:
+    best_start = orig.startHour
+    if orig.flexible:
+        search_min = max(6.0, orig.startHour - 1.0)
+        search_max = min(22.0, orig.startHour + 1.0 + orig.durationHours)
+        if search_min + orig.durationHours <= search_max:
+            win = find_cleanest_window(hourly, orig.durationHours, search_min, search_max)
+            best_start = win.startHour
+
+    masked_commute = orig.model_copy(
+        update={"startHour": best_start, "protectionMode": "n95"}
+    )
+    opt_computed = compute_block_dose(masked_commute, hourly)
+    savings = max(0, base.doseUg - opt_computed.doseUg)
+    if savings > 0:
+        shifted_note = (
+            f" and nudge departure to {format_hour_label(best_start)}"
+            if best_start != orig.startHour
+            else ""
+        )
+        return opt_computed, SwapOption(
+            id=f"swap-{orig.id}",
+            activityId=orig.id,
+            activityTitle=orig.title,
+            swapType="mask",
+            suggestedStartHour=best_start,
+            suggestedProtectionMode="n95",
+            baselineDoseUg=base.doseUg,
+            optimizedDoseUg=opt_computed.doseUg,
+            estimatedSavingsUg=savings,
+            plainReason=(
+                f"Wear a well-fitted N95 mask{shifted_note} during commute to drop intake "
+                f"from {base.doseUg} µg to {opt_computed.doseUg} µg."
+            ),
+        )
+    return base, None
+
+
+def _indoor_swap(
+    orig: ScheduleBlock, base: ComputedBlockDose, hourly: List[HourlyForecastPoint],
+    cleanest_window: CleanestWindow, peak_hour: PeakHourInfo,
+) -> BlockDecision:
+    upgraded = orig.model_copy(update={"protectionMode": "indoors_hepa"})
+    opt_computed = compute_block_dose(upgraded, hourly)
+    savings = max(0, base.doseUg - opt_computed.doseUg)
+    if savings >= 15:
+        action_desc = (
+            f"Close windows before {peak_hour.label} peak, cross-ventilate for 30 min at "
+            f"{format_hour_label(cleanest_window.startHour)}, and filter indoor air"
+            if orig.protectionMode == "indoors_open"
+            else f"Ventilate home for 30 min during the {format_hour_label(cleanest_window.startHour)} "
+            f"window, seal windows before {peak_hour.label} peak, and run HEPA purifier overnight"
+        )
+        return opt_computed, SwapOption(
+            id=f"swap-{orig.id}",
+            activityId=orig.id,
+            activityTitle=orig.title,
+            swapType="ventilation_purifier",
+            suggestedStartHour=orig.startHour,
+            suggestedProtectionMode="indoors_hepa",
+            baselineDoseUg=base.doseUg,
+            optimizedDoseUg=opt_computed.doseUg,
+            estimatedSavingsUg=savings,
+            plainReason=f"{action_desc} to save {savings} µg.",
+        )
+    return base, None
+
+
+def _optimize_block(
+    orig: ScheduleBlock,
+    base: ComputedBlockDose,
+    hourly: List[HourlyForecastPoint],
+    all_day_severe: bool,
+    cleanest_window: CleanestWindow,
+    peak_hour: PeakHourInfo,
+) -> tuple[ComputedBlockDose, SwapOption | None]:
+    if orig.category in ("outdoor_exercise", "errand") and orig.flexible:
+        return _outdoor_swap(orig, base, hourly, all_day_severe)
+    if orig.category == "commute" and orig.protectionMode == "none" and base.avgPm25 >= 65:
+        return _commute_swap(orig, base, hourly)
+    if (
+        orig.category in ("home_evening", "sleep")
+        and orig.protectionMode in ("indoors_closed", "indoors_open", "indoors_basic_purifier")
+    ) or (
+        orig.category == "indoor_work"
+        and orig.flexible
+        and orig.protectionMode == "indoors_open"
+    ):
+        return _indoor_swap(orig, base, hourly, cleanest_window, peak_hour)
+    return base, None
+
+
 def evaluate_daily_air_budget(
     blocks: List[ScheduleBlock],
     hourly: List[HourlyForecastPoint],
@@ -184,149 +345,10 @@ def evaluate_daily_air_budget(
     swap_options: List[SwapOption] = []
 
     for orig, base in zip(blocks, baseline_blocks):
-        if orig.category in ("outdoor_exercise", "errand") and orig.flexible:
-            if all_day_severe and orig.canSubstituteIndoor:
-                sub_block = orig.model_copy(
-                    update={
-                        "title": orig.indoorSubstituteTitle
-                        or f"{orig.title} (Indoor Substitution)",
-                        "startHour": cleanest_window.startHour,
-                        "ventilationRateM3Hr": round(orig.ventilationRateM3Hr * 0.72, 2),
-                        "protectionMode": "indoors_hepa",
-                    }
-                )
-                opt_computed = compute_block_dose(sub_block, hourly)
-                optimized_blocks.append(opt_computed)
-                savings = max(0, base.doseUg - opt_computed.doseUg)
-                if savings > 0:
-                    swap_options.append(
-                        SwapOption(
-                            id=f"swap-{orig.id}",
-                            activityId=orig.id,
-                            activityTitle=orig.title,
-                            swapType="indoor_substitute",
-                            suggestedStartHour=sub_block.startHour,
-                            suggestedProtectionMode=sub_block.protectionMode,
-                            suggestedTitle=sub_block.title,
-                            baselineDoseUg=base.doseUg,
-                            optimizedDoseUg=opt_computed.doseUg,
-                            estimatedSavingsUg=savings,
-                            plainReason=(
-                                f"All-day severe smog (every hour > 250 µg/m³): no outdoor window is safe. "
-                                f"Move workout indoors with HEPA air filtration to save {savings} µg."
-                            ),
-                        )
-                    )
-                continue
-
-            best_win = find_cleanest_window(hourly, orig.durationHours, 6.0, 20.0)
-            needs_mask = best_win.avgPm25 > 160 and orig.protectionMode == "none"
-            next_mode: ProtectionMode = "n95" if needs_mask else orig.protectionMode
-            shifted_block = orig.model_copy(
-                update={"startHour": best_win.startHour, "protectionMode": next_mode}
-            )
-            opt_computed = compute_block_dose(shifted_block, hourly)
-            savings = max(0, base.doseUg - opt_computed.doseUg)
-
-            if savings >= 10:
-                optimized_blocks.append(opt_computed)
-                mask_note = " with an N95 mask" if needs_mask else ""
-                swap_options.append(
-                    SwapOption(
-                        id=f"swap-{orig.id}",
-                        activityId=orig.id,
-                        activityTitle=orig.title,
-                        swapType="reschedule",
-                        suggestedStartHour=best_win.startHour,
-                        suggestedProtectionMode=next_mode,
-                        baselineDoseUg=base.doseUg,
-                        optimizedDoseUg=opt_computed.doseUg,
-                        estimatedSavingsUg=savings,
-                        plainReason=(
-                            f"Shift from {format_hour_label(orig.startHour)} ({base.avgPm25} µg/m³) "
-                            f"to the {format_hour_label(best_win.startHour)} clean window "
-                            f"({opt_computed.avgPm25} µg/m³){mask_note} to cut {savings} µg."
-                        ),
-                    )
-                )
-                continue
-
-        if orig.category == "commute" and orig.protectionMode == "none" and base.avgPm25 >= 65:
-            best_start = orig.startHour
-            if orig.flexible:
-                search_min = max(6.0, orig.startHour - 1.0)
-                search_max = min(22.0, orig.startHour + 1.0 + orig.durationHours)
-                win = find_cleanest_window(hourly, orig.durationHours, search_min, search_max)
-                best_start = win.startHour
-
-            masked_commute = orig.model_copy(
-                update={"startHour": best_start, "protectionMode": "n95"}
-            )
-            opt_computed = compute_block_dose(masked_commute, hourly)
-            savings = max(0, base.doseUg - opt_computed.doseUg)
-            if savings > 0:
-                optimized_blocks.append(opt_computed)
-                shifted_note = (
-                    f" and nudge departure to {format_hour_label(best_start)}"
-                    if best_start != orig.startHour
-                    else ""
-                )
-                swap_options.append(
-                    SwapOption(
-                        id=f"swap-{orig.id}",
-                        activityId=orig.id,
-                        activityTitle=orig.title,
-                        swapType="mask",
-                        suggestedStartHour=best_start,
-                        suggestedProtectionMode="n95",
-                        baselineDoseUg=base.doseUg,
-                        optimizedDoseUg=opt_computed.doseUg,
-                        estimatedSavingsUg=savings,
-                        plainReason=(
-                            f"Wear a well-fitted N95 mask{shifted_note} during commute to drop intake "
-                            f"from {base.doseUg} µg to {opt_computed.doseUg} µg."
-                        ),
-                    )
-                )
-                continue
-
-        if (
-            orig.category in ("home_evening", "sleep")
-            and orig.protectionMode in ("indoors_closed", "indoors_open", "indoors_basic_purifier")
-        ) or (
-            orig.category == "indoor_work"
-            and orig.flexible
-            and orig.protectionMode == "indoors_open"
-        ):
-            upgraded = orig.model_copy(update={"protectionMode": "indoors_hepa"})
-            opt_computed = compute_block_dose(upgraded, hourly)
-            savings = max(0, base.doseUg - opt_computed.doseUg)
-            if savings >= 15:
-                optimized_blocks.append(opt_computed)
-                action_desc = (
-                    f"Close windows before {peak_hour.label} peak, cross-ventilate for 30 min at "
-                    f"{format_hour_label(cleanest_window.startHour)}, and filter indoor air"
-                    if orig.protectionMode == "indoors_open"
-                    else f"Ventilate home for 30 min during the {format_hour_label(cleanest_window.startHour)} "
-                    f"window, seal windows before {peak_hour.label} peak, and run HEPA purifier overnight"
-                )
-                swap_options.append(
-                    SwapOption(
-                        id=f"swap-{orig.id}",
-                        activityId=orig.id,
-                        activityTitle=orig.title,
-                        swapType="ventilation_purifier",
-                        suggestedStartHour=orig.startHour,
-                        suggestedProtectionMode="indoors_hepa",
-                        baselineDoseUg=base.doseUg,
-                        optimizedDoseUg=opt_computed.doseUg,
-                        estimatedSavingsUg=savings,
-                        plainReason=f"{action_desc} to save {savings} µg.",
-                    )
-                )
-                continue
-
-        optimized_blocks.append(base)
+        optimized, swap = _optimize_block(orig, base, hourly, all_day_severe, cleanest_window, peak_hour)
+        optimized_blocks.append(optimized)
+        if swap is not None:
+            swap_options.append(swap)
 
     baseline_dose_ug = sum(b.doseUg for b in baseline_blocks)
     optimized_dose_ug = sum(b.doseUg for b in optimized_blocks)
