@@ -123,7 +123,7 @@ class DailyBudgetResult(BaseModel):
 
 class EvaluateRequest(BaseModel):
     blocks: list[ScheduleBlock]
-    hourly: list[HourlyForecastPoint]
+    hourly: list[HourlyForecastPoint] = Field(min_length=1)
     dailyBudgetTargetUg: int = Field(default=650, ge=100, le=2000)
 
 
@@ -137,7 +137,7 @@ class HomeAdvisorConfig(BaseModel):
 
 class HomeAdvisorRequest(BaseModel):
     config: HomeAdvisorConfig
-    hourly: list[HourlyForecastPoint]
+    hourly: list[HourlyForecastPoint] = Field(min_length=1)
 
 
 class HomeAdvisorResult(BaseModel):
@@ -156,14 +156,14 @@ class HomeAdvisorResult(BaseModel):
 class NotificationSlot(BaseModel):
     id: NotificationSlotId
     label: str
-    time24: str
+    time24: str = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
     enabled: bool
 
 
 class IcsExportRequest(BaseModel):
     cityName: str = Field(min_length=1, max_length=120)
     slots: list[NotificationSlot]
-    hourly: list[HourlyForecastPoint]
+    hourly: list[HourlyForecastPoint] = Field(min_length=1)
     cleanestWindowLabel: str = Field(max_length=120)
 
 
