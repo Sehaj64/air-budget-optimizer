@@ -12,6 +12,21 @@ describe('doseEngine deterministic math (TypeScript parity)', () => {
   const delhi = CITY_PRESETS.find((c) => c.id === 'delhi')!;
   const commuter = PERSONA_TEMPLATES.commuter;
 
+  it('keeps a night commute at its original hour when no shift fits', () => {
+    const commute = commuter.blocks.find((b) => b.category === 'commute')!;
+    const result = evaluateDailyAirBudget([{ ...commute, startHour: 1, flexible: true }], delhi.hourly, 650);
+    expect(result.optimizedBlocks[0].startHour).toBe(1);
+    expect(result.swapOptions[0].swapType).toBe('mask');
+    expect(result.savingsUg).toBeGreaterThan(0);
+  });
+
+  it('preserves an outdoor activity longer than the daytime window', () => {
+    const run = commuter.blocks.find((b) => b.id === 'run')!;
+    const result = evaluateDailyAirBudget([{ ...run, durationHours: 15 }], delhi.hourly, 650);
+    expect(result.optimizedBlocks).toEqual(result.baselineBlocks);
+    expect(result.swapOptions).toEqual([]);
+  });
+
   it('matches exact Delhi Winter Commuter reference scenario (1,270 µg -> 620 µg, -51%)', () => {
     const result = evaluateDailyAirBudget(
       commuter.blocks,

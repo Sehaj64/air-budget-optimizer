@@ -164,3 +164,21 @@ def test_clean_air_commute_does_not_force_n95():
     commute = [b for b in get_persona_schedules()["commuter"]["blocks"] if b.id == "commute"]
     result = evaluate_daily_air_budget(commute, clean_hourly, 650)
     assert len(result.swapOptions) == 0
+
+
+def test_night_commute_preserves_departure_when_shift_window_is_empty():
+    delhi = get_city_presets()[0]
+    commute = next(b for b in get_persona_schedules()["commuter"]["blocks"] if b.category == "commute")
+    night = commute.model_copy(update={"startHour": 1.0, "flexible": True})
+    result = evaluate_daily_air_budget([night], delhi.hourly, 650)
+    assert result.optimizedBlocks[0].startHour == 1.0
+    assert result.swapOptions[0].swapType == "mask"
+    assert result.savingsUg > 0
+
+
+def test_outdoor_activity_longer_than_daytime_window_stays_in_place():
+    run = next(b for b in get_persona_schedules()["commuter"]["blocks"] if b.id == "run")
+    long_run = run.model_copy(update={"durationHours": 15.0})
+    result = evaluate_daily_air_budget([long_run], get_city_presets()[0].hourly, 650)
+    assert result.optimizedBlocks == result.baselineBlocks
+    assert result.swapOptions == []

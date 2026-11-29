@@ -64,6 +64,7 @@ export function App() {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#workspace">Skip to optimizer</a>
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
@@ -98,7 +99,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="main-container" aria-label="Personal Air Budget Workspace">
+      <main id="workspace" tabIndex={-1} className="main-container" aria-label="Personal Air Budget Workspace">
         <DemoTourBar
           activeTourItem={activeTourItem}
           onSelectStep={s.handleRunDemoStep}
