@@ -140,3 +140,15 @@ def test_security_headers_and_input_validation():
     assert ics_injected.status_code == 200
     assert "\r\nMETHOD:CANCEL" not in ics_injected.text
     assert "\nBAD:LINE" not in ics_injected.text
+
+
+def test_empty_forecast_is_rejected_before_evaluation():
+    payloads = {
+        "/api/evaluate": {"blocks": []},
+        "/api/home-advisor": {"config": {}},
+        "/api/notifications/ics": {"cityName": "Delhi", "slots": [], "cleanestWindowLabel": "1 PM"},
+    }
+    for path, payload in payloads.items():
+        response = client.post(path, json={**payload, "hourly": []})
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "hourly"]
