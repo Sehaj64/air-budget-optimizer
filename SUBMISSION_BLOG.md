@@ -1,5 +1,8 @@
 # Building a Personal Air Budget & Schedule Optimizer for Hack2skill PromptWars
 
+- **Live App**: https://air-budget-optimizer-yci2remlczofv9kmnsl36c.streamlit.app/
+- **GitHub Repository**: https://github.com/Sehaj64/air-budget-optimizer
+
 ## The Problem: Static AQI Tells You the Air Is Bad, Not What to Do Today
 
 Most air quality apps stop at a single number—*"AQI 377 (Very Poor)"*—leaving urban commuters, runners, and families guessing how much pollution they actually breathe across their day or which small schedule shift actually helps. A person resting indoors does not inhale the same PM2.5 mass as someone running at 6:00 PM beside rush-hour traffic.

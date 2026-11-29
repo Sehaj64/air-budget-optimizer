@@ -1225,6 +1225,8 @@ with tab_arch:
             f"Baseline: {budget_result.baselineDoseUg} µg → Current Plan: {displayed_dose} µg (−{effective_savings_pct}% | ~{disp_cigs:.1f} cig-eq.)",
             f"Cleanest Window: {budget_result.cleanestWindow.label} ({budget_result.cleanestWindow.avgPm25} µg/m³)",
             *[f"• {s.activityTitle}: {s.plainReason}" for s in budget_result.swapOptions],
+            "Live App: https://air-budget-optimizer-yci2remlczofv9kmnsl36c.streamlit.app/",
+            "GitHub: https://github.com/Sehaj64/air-budget-optimizer",
         ]
     )
     st.code(summary_text, language="text")

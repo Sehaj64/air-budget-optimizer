@@ -1,6 +1,11 @@
 # Personal Air Budget & Schedule Optimizer
 
-An urban air quality decision assistant built with **Python 3.11 (FastAPI + Pydantic + pytest)** and **React + TypeScript + Vite**, featuring deterministic inhaled-PM2.5 exposure modeling, one-click smart schedule swaps, zero-hardware home ventilation guidance, opt-in time-of-day phone/browser AQI check-ins, and browser-native multilingual voice Q&A (English, Hindi, Hinglish).
+[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://air-budget-optimizer-yci2remlczofv9kmnsl36c.streamlit.app/)
+
+- **Live Demo (Streamlit Cloud)**: https://air-budget-optimizer-yci2remlczofv9kmnsl36c.streamlit.app/
+- **GitHub Repository**: https://github.com/Sehaj64/air-budget-optimizer
+
+An urban air quality decision assistant built with **Python 3.11 (FastAPI + Pydantic + Streamlit + pytest)** and **React + TypeScript + Vite**, featuring deterministic inhaled-PM2.5 exposure modeling, one-click smart schedule swaps, zero-hardware home ventilation guidance, opt-in time-of-day phone/browser AQI check-ins, and browser-native multilingual voice Q&A (English, Hindi, Hinglish).
 
 ## Architecture
 
@@ -42,7 +47,7 @@ npm test
 
 ## Deploying Live Preview (Hackathon Submission)
 
-- **Streamlit Community Cloud**: Entry point `streamlit_app.py` (uses `requirements.txt` + `backend/` deterministic engines, Altair charts, Home Advisor, `.ICS` download, and Grounded Multilingual Coach).
+- **Streamlit Community Cloud (Live)**: https://air-budget-optimizer-yci2remlczofv9kmnsl36c.streamlit.app/ — Entry point `streamlit_app.py` (uses `requirements.txt` + `backend/` deterministic engines, Altair charts, live GPS/Open-Meteo, Home Advisor, `.ICS` download, and Grounded Multilingual Coach).
 - **Docker / Google Cloud Run / Railway / Hugging Face Spaces**: Uses the multi-stage [Dockerfile](Dockerfile) (`npm run build` + `python app.py` binding `0.0.0.0:$PORT`).
 - **Render**: Connect this repository and deploy with [render.yaml](render.yaml) (Docker runtime, health check `/api/health`).
 - **Vercel (Static Client-Side Fallback)**: Deploy directly with [vercel.json](vercel.json) — all deterministic math, city presets, live Open-Meteo location search/GPS, and grounded voice Q&A also work client-side without a backend.
