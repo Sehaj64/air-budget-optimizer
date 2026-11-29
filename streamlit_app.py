@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import os
 from datetime import datetime
-from typing import List
+from typing import List, Optional
 
 import altair as alt
 import pandas as pd
@@ -15,6 +15,7 @@ from backend.air_data import (
     fetch_live_open_meteo,
     get_city_presets,
     get_persona_schedules,
+    reverse_geocode_location,
     search_locations,
 )
 from backend.dose_engine import (
@@ -54,6 +55,16 @@ PROTECTION_LABELS: dict[ProtectionMode, str] = {
     "indoors_hepa": "Indoors + HEPA Purifier",
 }
 
+QUICK_LIVE_CITIES = [
+    {"label": "Delhi (Live)", "name": "Delhi NCR", "lat": 28.6139, "lon": 77.2090},
+    {"label": "Gurugram", "name": "Gurugram, Haryana", "lat": 28.4595, "lon": 77.0266},
+    {"label": "Mumbai (Live)", "name": "Mumbai, Maharashtra", "lat": 19.0760, "lon": 72.8777},
+    {"label": "Bengaluru (Live)", "name": "Bengaluru, Karnataka", "lat": 12.9716, "lon": 77.5946},
+    {"label": "Pune", "name": "Pune, Maharashtra", "lat": 18.5204, "lon": 73.8567},
+    {"label": "Kolkata", "name": "Kolkata, West Bengal", "lat": 22.5726, "lon": 88.3639},
+    {"label": "London", "name": "London, UK", "lat": 51.5072, "lon": -0.1276},
+]
+
 st.markdown(
     """
 <style>
@@ -78,6 +89,7 @@ st.markdown(
   color: #115e59;
   border: 1px solid #99f6e4;
   margin-right: 6px;
+  margin-bottom: 4px;
 }
 .air-pill.amber {
   background: #fffbeb;
@@ -110,6 +122,47 @@ def _get_secret_or_env(key_name: str) -> str:
         return str(st.secrets.get(key_name, "")).strip()
     except Exception:
         return ""
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def cached_live_air_data(
+    lat: float,
+    lon: float,
+    google_key: str = "",
+) -> tuple[Optional[list[dict]], str]:
+    """Fetch and cache 24h live air quality for 10 minutes per coordinate."""
+    if google_key:
+        g_pts = fetch_live_google_aq(lat, lon, google_key)
+        if g_pts:
+            return [p.model_dump() for p in g_pts], "Live Google AQ 24h"
+    om_pts = fetch_live_open_meteo(lat, lon)
+    if om_pts:
+        return [p.model_dump() for p in om_pts], "Live Open-Meteo 24h"
+    return None, "Unavailable"
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def cached_reverse_geocode(lat: float, lon: float) -> dict:
+    return reverse_geocode_location(lat, lon)
+
+
+@st.cache_data(ttl=1800, show_spinner=False)
+def cached_search_locations(query: str) -> list[dict]:
+    return search_locations(query)
+
+
+def _apply_live_location(lat: float, lon: float, display_name: str, source_tag: str = "") -> bool:
+    g_key = st.session_state.get("google_aq_key", "") or _get_secret_or_env("GOOGLE_MAPS_AQ_KEY")
+    raw_pts, src_label = cached_live_air_data(round(lat, 3), round(lon, 3), g_key)
+    if not raw_pts:
+        return False
+    st.session_state.live_hourly = [HourlyForecastPoint(**p) for p in raw_pts]
+    st.session_state.custom_city_name = display_name
+    st.session_state.active_lat = lat
+    st.session_state.active_lon = lon
+    st.session_state.live_source = f"{src_label}{source_tag}"
+    st.session_state.last_synced = datetime.now().strftime("%I:%M %p")
+    return True
 
 
 def _compute_cumulative_series(
@@ -156,6 +209,92 @@ def _speak_browser_tts(text: str, lang: str) -> None:
     )
 
 
+def _render_gps_locator_button() -> None:
+    """
+    Browser-native GPS geolocation button with automatic browser-IP fallback.
+    Navigates top/parent URL with ?lat=...&lon=...&locsrc=gps|ip so Streamlit loads live local AQI.
+    """
+    components.html(
+        """
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-family:system-ui,-apple-system,sans-serif;">
+          <button id="gpsBtn" type="button" style="
+            background:#0d9488;color:#ffffff;border:none;border-radius:8px;
+            padding:8px 14px;font-size:13.5px;font-weight:600;cursor:pointer;
+            display:inline-flex;align-items:center;gap:6px;box-shadow:0 1px 2px rgba(0,0,0,0.08);
+          ">
+            📍 Use My Live GPS Location
+          </button>
+          <span id="gpsStatus" style="font-size:12.5px;color:#475569;"></span>
+        </div>
+        <script>
+          const btn = document.getElementById('gpsBtn');
+          const status = document.getElementById('gpsStatus');
+
+          function applyCoords(lat, lon, src) {
+            const latStr = Number(lat).toFixed(4);
+            const lonStr = Number(lon).toFixed(4);
+            let targetUrl = '';
+            try {
+              const u = new URL(window.parent.location.href);
+              u.searchParams.set('lat', latStr);
+              u.searchParams.set('lon', lonStr);
+              u.searchParams.set('locsrc', src);
+              targetUrl = u.toString();
+              window.parent.location.assign(targetUrl);
+              return;
+            } catch (e) {}
+            try {
+              const u = new URL(window.top.location.href);
+              u.searchParams.set('lat', latStr);
+              u.searchParams.set('lon', lonStr);
+              u.searchParams.set('locsrc', src);
+              targetUrl = u.toString();
+              window.top.location.assign(targetUrl);
+              return;
+            } catch (e) {}
+            const fallbackHref = '?lat=' + encodeURIComponent(latStr) + '&lon=' + encodeURIComponent(lonStr) + '&locsrc=' + encodeURIComponent(src);
+            status.innerHTML = '<a target="_top" href="' + fallbackHref + '" style="color:#0d9488;font-weight:600;">Click to load detected location (' + latStr + ', ' + lonStr + ') →</a>';
+          }
+
+          async function fallbackIpLocation() {
+            status.textContent = 'GPS unavailable in frame — checking browser IP city...';
+            try {
+              const resp = await fetch('https://get.geojs.io/v1/ip/geo.json');
+              const d = await resp.json();
+              if (d && d.latitude && d.longitude) {
+                status.textContent = 'Detected ' + (d.city || 'your area') + ' — loading live AQI...';
+                applyCoords(d.latitude, d.longitude, 'ip');
+                return;
+              }
+            } catch (err) {}
+            status.textContent = 'Could not auto-detect. Use city search or quick-city buttons.';
+            btn.disabled = false;
+          }
+
+          btn.addEventListener('click', () => {
+            btn.disabled = true;
+            status.textContent = 'Requesting browser GPS...';
+            if (!('geolocation' in navigator)) {
+              fallbackIpLocation();
+              return;
+            }
+            navigator.geolocation.getCurrentPosition(
+              (pos) => {
+                status.textContent = 'GPS locked — fetching live 24h AQI...';
+                applyCoords(pos.coords.latitude, pos.coords.longitude, 'gps');
+              },
+              () => {
+                fallbackIpLocation();
+              },
+              { enableHighAccuracy: false, timeout: 6000, maximumAge: 300000 }
+            );
+          });
+        </script>
+        """,
+        height=44,
+    )
+
+
 # Load presets
 city_presets = get_city_presets()
 city_map = {c.id: c for c in city_presets}
@@ -180,80 +319,62 @@ if "live_source" not in st.session_state:
     st.session_state.live_source = "Reference Demo Day"
 if "custom_city_name" not in st.session_state:
     st.session_state.custom_city_name = None
+if "active_lat" not in st.session_state:
+    st.session_state.active_lat = city_map["delhi"].lat
+if "active_lon" not in st.session_state:
+    st.session_state.active_lon = city_map["delhi"].lon
+if "last_synced" not in st.session_state:
+    st.session_state.last_synced = None
+if "handled_qp_key" not in st.session_state:
+    st.session_state.handled_qp_key = None
 if "coach_history" not in st.session_state:
     st.session_state.coach_history = []
 if "tour_step" not in st.session_state:
     st.session_state.tour_step = None
 
+# Handle live ?lat=...&lon=... URL query params from GPS / IP detector
+qp = st.query_params
+if "lat" in qp and "lon" in qp:
+    try:
+        q_lat = float(qp["lat"])
+        q_lon = float(qp["lon"])
+        q_src = str(qp.get("locsrc", "gps"))
+        qp_sig = f"{q_lat:.4f},{q_lon:.4f},{q_src}"
+        if st.session_state.handled_qp_key != qp_sig:
+            st.session_state.handled_qp_key = qp_sig
+            geo = cached_reverse_geocode(round(q_lat, 3), round(q_lon, 3))
+            tag = " · Browser GPS" if q_src == "gps" else " · Browser Location"
+            _apply_live_location(q_lat, q_lon, geo["displayName"], tag)
+    except Exception:
+        pass
+
 # Sidebar controls
 with st.sidebar:
-    st.markdown("### 🌬️ AirBudget Controls")
+    st.markdown("### 🌬️ AirBudget Settings")
     st.caption("Deterministic PM2.5 dose engine + live Open-Meteo + grounded Gemini coach")
 
     city_options = ["delhi", "bengaluru", "mumbai", "severe"]
     selected_city = st.selectbox(
-        "1. Air Quality Scenario",
+        "Reference Scenario Preset",
         options=city_options,
         index=city_options.index(st.session_state.city_id)
         if st.session_state.city_id in city_options
         else 0,
         format_func=lambda cid: f"{city_map[cid].name} — {city_map[cid].regionLabel}",
     )
-    if selected_city != st.session_state.city_id and st.session_state.custom_city_name is None:
+    if selected_city != st.session_state.city_id:
         st.session_state.city_id = selected_city
         st.session_state.live_hourly = None
+        st.session_state.custom_city_name = None
+        st.session_state.active_lat = city_map[selected_city].lat
+        st.session_state.active_lon = city_map[selected_city].lon
         st.session_state.live_source = "Reference Demo Day"
-
-    col_live1, col_live2 = st.columns(2)
-    with col_live1:
-        if st.button("Fetch Live AQI", width="stretch", disabled=selected_city == "severe"):
-            preset_city = city_map[selected_city]
-            g_key = st.session_state.get("google_aq_key", "") or _get_secret_or_env("GOOGLE_MAPS_AQ_KEY")
-            live = fetch_live_google_aq(preset_city.lat, preset_city.lon, g_key) if g_key else None
-            if live:
-                st.session_state.live_hourly = live
-                st.session_state.live_source = f"Live Google AQ · {preset_city.name}"
-                st.session_state.custom_city_name = None
-            else:
-                live_om = fetch_live_open_meteo(preset_city.lat, preset_city.lon)
-                if live_om:
-                    st.session_state.live_hourly = live_om
-                    st.session_state.live_source = f"Live Open-Meteo · {preset_city.name}"
-                    st.session_state.custom_city_name = None
-                else:
-                    st.warning("Live API unreachable — using reference preset.")
-    with col_live2:
-        if st.button("Use Preset Day", width="stretch"):
-            st.session_state.live_hourly = None
-            st.session_state.custom_city_name = None
-            st.session_state.live_source = "Reference Demo Day"
-
-    # Global city search
-    search_q = st.text_input("Search Any Global City (Live Open-Meteo)", placeholder="e.g. Pune, Gurugram, London")
-    if search_q.strip() and len(search_q.strip()) >= 2:
-        matches = search_locations(search_q.strip())
-        if matches:
-            chosen_idx = st.selectbox(
-                "Select city match",
-                options=list(range(len(matches))),
-                format_func=lambda i: f"{matches[i]['displayName']} ({matches[i]['lat']:.2f}, {matches[i]['lon']:.2f})",
-            )
-            if st.button("Load City Live Forecast", width="stretch"):
-                loc = matches[chosen_idx]
-                live_om = fetch_live_open_meteo(loc["lat"], loc["lon"])
-                if live_om:
-                    st.session_state.live_hourly = live_om
-                    st.session_state.custom_city_name = loc["displayName"]
-                    st.session_state.live_source = f"Live Open-Meteo · {loc['name']}"
-                    st.rerun()
-                else:
-                    st.warning("Could not fetch Open-Meteo data for that location right now.")
-
-    st.divider()
+        st.session_state.last_synced = None
+        st.rerun()
 
     persona_options = ["commuter", "runner", "senior"]
     selected_persona = st.selectbox(
-        "2. Daily Persona",
+        "Daily Persona",
         options=persona_options,
         index=persona_options.index(st.session_state.persona_id),
         format_func=lambda pid: persona_map[pid]["name"],
@@ -267,7 +388,7 @@ with st.sidebar:
         st.rerun()
 
     st.session_state.daily_target = st.number_input(
-        "3. Daily PM2.5 Cap (µg)",
+        "Daily PM2.5 Cap (µg)",
         min_value=180,
         max_value=1500,
         step=25,
@@ -293,6 +414,8 @@ with st.sidebar:
 active_preset = city_map[st.session_state.city_id]
 active_hourly = st.session_state.live_hourly if st.session_state.live_hourly else active_preset.hourly
 active_location_name = st.session_state.custom_city_name or active_preset.name
+active_lat = float(st.session_state.active_lat)
+active_lon = float(st.session_state.active_lon)
 
 # Run deterministic engines
 budget_result = evaluate_daily_air_budget(
@@ -306,21 +429,84 @@ hdr_left, hdr_right = st.columns([3, 1.4])
 with hdr_left:
     st.title("Personal Air Budget & Schedule Optimizer")
     st.caption(
-        "Deterministic PM2.5 inhaled-dose math · One-click schedule swaps · Zero-hardware home advisor · Multilingual grounded voice coach"
+        "Live GPS & global city AQI · Deterministic PM2.5 inhaled-dose math · Smart swaps · Zero-hardware home advisor · Multilingual voice coach"
     )
 with hdr_right:
     st.markdown("<div style='height:14px'></div>", unsafe_allow_html=True)
     if st.button("✨ Start 60-Second Judge Tour", type="primary", width="stretch"):
+        st.query_params.clear()
+        st.session_state.handled_qp_key = None
         st.session_state.city_id = "delhi"
         st.session_state.persona_id = "commuter"
         st.session_state.blocks = [b.model_copy() for b in persona_map["commuter"]["blocks"]]
         st.session_state.daily_target = persona_map["commuter"]["dailyBudgetTargetUg"]
         st.session_state.live_hourly = None
         st.session_state.custom_city_name = None
+        st.session_state.active_lat = city_map["delhi"].lat
+        st.session_state.active_lon = city_map["delhi"].lon
         st.session_state.live_source = "Reference Demo Day"
+        st.session_state.last_synced = None
         st.session_state.swaps_applied = False
         st.session_state.disabled_swaps = set()
         st.session_state.tour_step = 1
+        st.rerun()
+
+# Live Location & Real-Time Air Quality Control Strip (Main Canvas)
+with st.container(border=True):
+    loc_top_l, loc_top_r = st.columns([1.4, 2.2])
+    with loc_top_l:
+        st.markdown("**Live Location & Real-Time AQI**")
+        _render_gps_locator_button()
+    with loc_top_r:
+        search_col, btn_col = st.columns([2.4, 1.2])
+        with search_col:
+            city_query = st.text_input(
+                "Search any city worldwide",
+                placeholder="Search any city (e.g. Gurugram, Pune, Jaipur, Tokyo)...",
+                label_visibility="collapsed",
+            )
+        with btn_col:
+            if st.button("🔄 Refresh Live AQI", width="stretch"):
+                ok = _apply_live_location(active_lat, active_lon, active_location_name, " · Refreshed")
+                if ok:
+                    st.rerun()
+                else:
+                    st.warning("Live API unavailable right now; keeping current forecast.")
+
+        if city_query.strip() and len(city_query.strip()) >= 2:
+            matches = cached_search_locations(city_query.strip())
+            if matches:
+                m_cols = st.columns([3, 1.3])
+                chosen_idx = m_cols[0].selectbox(
+                    "Matching cities",
+                    options=list(range(len(matches))),
+                    format_func=lambda i: f"{matches[i]['displayName']} ({matches[i]['lat']:.2f}°, {matches[i]['lon']:.2f}°)",
+                    label_visibility="collapsed",
+                )
+                if m_cols[1].button("Load City Live", type="primary", width="stretch"):
+                    loc = matches[chosen_idx]
+                    if _apply_live_location(loc["lat"], loc["lon"], loc["displayName"]):
+                        st.rerun()
+                    else:
+                        st.warning("Could not fetch Open-Meteo data for that city.")
+
+    # Quick one-click Live Metro Chips + Severe Edge Case button
+    chip_cols = st.columns(len(QUICK_LIVE_CITIES) + 1)
+    for idx, city_item in enumerate(QUICK_LIVE_CITIES):
+        if chip_cols[idx].button(city_item["label"], key=f"qlive-{idx}", width="stretch"):
+            if _apply_live_location(city_item["lat"], city_item["lon"], city_item["name"]):
+                st.rerun()
+            else:
+                st.warning(f"Could not reach Open-Meteo for {city_item['name']}.")
+    if chip_cols[-1].button("⚠️ Severe >250", key="q-severe", width="stretch"):
+        st.query_params.clear()
+        st.session_state.city_id = "severe"
+        st.session_state.live_hourly = None
+        st.session_state.custom_city_name = None
+        st.session_state.active_lat = city_map["severe"].lat
+        st.session_state.active_lon = city_map["severe"].lon
+        st.session_state.live_source = "Edge Case Preset (>250 µg/m³)"
+        st.session_state.last_synced = None
         st.rerun()
 
 # Interactive 60-Second Judge Tour Banner
@@ -419,6 +605,7 @@ disp_cigs = displayed_dose / 440.0
 top_driver = max(effective_blocks, key=lambda b: b.doseUg) if effective_blocks else None
 cur_hour = datetime.now().hour
 now_pt = next((h for h in active_hourly if h.hour == cur_hour), active_hourly[0])
+avg_pm25_day = round(sum(h.pm25 for h in active_hourly) / max(1, len(active_hourly)))
 
 # Hero Row
 hero_left, hero_right = st.columns([1.35, 1])
@@ -440,13 +627,14 @@ with hero_left:
         else f"~{disp_cigs:.1f} cigarettes/day eq."
     )
     driver_text = f"Top driver: {top_driver.title} ({top_driver.doseUg} µg)" if top_driver else ""
+    sync_text = f" · Synced {st.session_state.last_synced}" if st.session_state.last_synced else ""
 
     st.markdown(
         f"""
         <div class="air-hero-card {'over' if is_over else ''}">
           <div style="margin-bottom:8px;">
-            <span class="air-pill">{active_location_name}</span>
-            <span class="air-pill amber">{st.session_state.live_source}</span>
+            <span class="air-pill">📍 {active_location_name} ({active_lat:.2f}°, {active_lon:.2f}°)</span>
+            <span class="air-pill amber">{st.session_state.live_source}{sync_text}</span>
             <span class="air-pill amber">Now ({now_pt.label}): AQI {now_pt.aqi} · {now_pt.pm25} µg/m³</span>
             {status_pill}
           </div>
@@ -457,17 +645,21 @@ with hero_left:
           <div style="margin-top:8px;">
             <span class="air-pill {'amber' if is_over else ''}">🔥 {cig_text}</span>
             <span class="air-pill">{driver_text}</span>
+            <span class="air-pill">24h Avg PM2.5: {avg_pm25_day} µg/m³</span>
           </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    progress_ratio = min(1.0, displayed_dose / max(budget_result.baselineDoseUg * 1.15, budget_result.dailyBudgetTargetUg * 1.4, 1))
+    progress_ratio = min(
+        1.0,
+        displayed_dose / max(budget_result.baselineDoseUg * 1.15, budget_result.dailyBudgetTargetUg * 1.4, 1),
+    )
     st.progress(
         progress_ratio,
         text=(
-            f"All-day severe smog (> 250 µg/m³ every hour) — indoor substitution active."
+            "All-day severe smog (> 250 µg/m³ every hour) — indoor substitution active."
             if budget_result.isAllDaySevere
             else f"Cleanest window today: {budget_result.cleanestWindow.label} ({budget_result.cleanestWindow.avgPm25} µg/m³) · Baseline: {budget_result.baselineDoseUg:,} µg"
         ),
@@ -497,7 +689,7 @@ with hero_right:
     if not budget_result.swapOptions:
         st.info(
             f"Your schedule is already well protected for {active_location_name}. "
-            "Switch to Delhi NCR or Severe Smog Day to test swaps."
+            "Switch to Delhi (Live) or Severe >250 to test swaps."
         )
     else:
         for swap in budget_result.swapOptions:
@@ -521,13 +713,14 @@ with hero_right:
 
 st.divider()
 
-# Home Advisor Config in main panel or tab
-tab_charts, tab_schedule, tab_coach, tab_home_alerts = st.tabs(
+# Main interactive tabs
+tab_charts, tab_schedule, tab_coach, tab_home_alerts, tab_map = st.tabs(
     [
         "📈 24h Curve & Budget Trajectory",
         "🗓️ Daily Schedule & Formula Math",
         "🎙️ Grounded Multilingual Voice Coach",
         "🏠 Home Advisor & Phone .ICS Alerts",
+        "🗺️ Live Location Telemetry & Map",
     ]
 )
 
@@ -583,6 +776,11 @@ with tab_charts:
             cw_band = alt.Chart(cw_df).mark_rect(opacity=0.16, color="#0d9488").encode(x="x:Q", x2="x2:Q")
             layers.insert(0, cw_band)
 
+        now_rule = alt.Chart(pd.DataFrame({"x": [cur_hour]})).mark_rule(
+            strokeDash=[3, 3], color="#0d9488", strokeWidth=2
+        ).encode(x="x:Q")
+        layers.append(now_rule)
+
         severe_rule = alt.Chart(pd.DataFrame({"y": [250]})).mark_rule(
             strokeDash=[5, 4], color="#dc2626"
         ).encode(y="y:Q")
@@ -592,7 +790,8 @@ with tab_charts:
         if not budget_result.isAllDaySevere:
             st.caption(
                 f"Shaded teal band = cleanest daytime window ({budget_result.cleanestWindow.label}, "
-                f"{budget_result.cleanestWindow.avgPm25} µg/m³). Dashed red line = Severe smog threshold (250 µg/m³)."
+                f"{budget_result.cleanestWindow.avgPm25} µg/m³). Teal vertical dashed line = current hour ({now_pt.label}). "
+                "Red dashed line = Severe smog threshold (250 µg/m³)."
             )
 
     elif chart_mode == "Cumulative Budget Curve (µg)":
@@ -744,7 +943,7 @@ with tab_schedule:
                 )
                 st.rerun()
 
-# Home Advisor & Coach Context
+# Home Advisor & Alerts Tab
 with tab_home_alerts:
     ha_col, alert_col = st.columns(2)
     with ha_col:
@@ -915,3 +1114,20 @@ with tab_coach:
 
     with st.expander("Inspect Pre-Computed JSON Passed to Coach (Zero LLM Arithmetic)"):
         st.json(coach_ctx.model_dump())
+
+# Live Location Telemetry & Map Tab
+with tab_map:
+    st.subheader(f"Live Location Telemetry · {active_location_name}")
+    tm1, tm2, tm3, tm4, tm5 = st.columns(5)
+    tm1.metric("Current PM2.5", f"{now_pt.pm25} µg/m³", f"AQI {now_pt.aqi}")
+    tm2.metric("PM10", f"{now_pt.pm10} µg/m³")
+    tm3.metric("NO₂", f"{now_pt.no2} µg/m³")
+    tm4.metric("Ozone (O₃)", f"{now_pt.o3} µg/m³")
+    tm5.metric("Peak Hour", budget_result.peakHour.label, f"{budget_result.peakHour.pm25} µg/m³")
+
+    map_df = pd.DataFrame([{"lat": active_lat, "lon": active_lon}])
+    st.map(map_df, zoom=10)
+    st.caption(
+        f"Coordinates: {active_lat:.4f}°N, {active_lon:.4f}°E · Source: {st.session_state.live_source}. "
+        "Click 'Use My Live GPS Location' above or search any city worldwide to update live local air telemetry."
+    )
