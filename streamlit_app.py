@@ -75,17 +75,11 @@ def _sync_swap_checkboxes(swap_ids: list[str], enabled: bool) -> None:
         st.session_state[f"chk-{sid}"] = enabled
 
 
-def _on_swap_checkbox_toggle(swap_id: str, all_swap_ids: list[str]) -> None:
-    """Handle toggling a single recommended schedule swap checkbox."""
-    is_on = bool(st.session_state.get(f"chk-{swap_id}", False))
-    if is_on:
-        st.session_state.swaps_applied = True
-        st.session_state.disabled_swaps.discard(swap_id)
-    else:
-        st.session_state.disabled_swaps.add(swap_id)
-        if len(st.session_state.disabled_swaps) >= len(all_swap_ids):
-            st.session_state.swaps_applied = False
-            st.session_state.disabled_swaps = set()
+def _on_swap_checkbox_toggle(all_swap_ids: list[str]) -> None:
+    """Rebuild the active plan from the checkboxes visible in this scenario."""
+    selected = {sid for sid in all_swap_ids if st.session_state.get(f"chk-{sid}", False)}
+    st.session_state.swaps_applied = bool(selected)
+    st.session_state.disabled_swaps = set(all_swap_ids) - selected
 
 
 def _render_sidebar(city_map: dict, persona_map: dict) -> tuple[str, str]:
@@ -144,7 +138,6 @@ def _render_sidebar(city_map: dict, persona_map: dict) -> tuple[str, str]:
             gemini_key = st.text_input(
                 "Gemini API Key",
                 type="password",
-                value=get_secret_or_env("GEMINI_API_KEY"),
                 help="Optional: powers Gemini 2.5 Flash structured JSON coach; falls back cleanly if blank.",
             )
             google_aq_key = st.text_input(
@@ -153,7 +146,7 @@ def _render_sidebar(city_map: dict, persona_map: dict) -> tuple[str, str]:
                 key="google_aq_key",
                 help="Optional: uses Google Air Quality API before Open-Meteo.",
             )
-        return gemini_key, google_aq_key
+        return gemini_key.strip() or get_secret_or_env("GEMINI_API_KEY"), google_aq_key
 
 
 def _render_judge_tour_banner(swap_ids: list[str]) -> None:
@@ -264,19 +257,14 @@ def main() -> None:
     )
     _render_judge_tour_banner(all_swap_ids)
 
-    # Effective schedule calculation
-    if st.session_state.swaps_applied:
-        effective_blocks = [
-            budget_result.optimizedBlocks[idx]
-            if (
-                (m := next((s for s in budget_result.swapOptions if s.activityId == base_b.id), None))
-                and m.id not in st.session_state.disabled_swaps
-            )
-            else base_b
-            for idx, base_b in enumerate(budget_result.baselineBlocks)
-        ]
-    else:
-        effective_blocks = budget_result.baselineBlocks
+    selected_activity_ids = {
+        swap.activityId for swap in budget_result.swapOptions
+        if st.session_state.swaps_applied and swap.id not in st.session_state.disabled_swaps
+    }
+    effective_blocks = [
+        optimized if baseline.id in selected_activity_ids else baseline
+        for baseline, optimized in zip(budget_result.baselineBlocks, budget_result.optimizedBlocks)
+    ]
 
     displayed_dose = sum(b.doseUg for b in effective_blocks)
     effective_savings_ug = max(0, budget_result.baselineDoseUg - displayed_dose)
@@ -372,7 +360,7 @@ def main() -> None:
                     f"(−{swap.estimatedSavingsUg} µg)",
                     key=chk_key,
                     on_change=_on_swap_checkbox_toggle,
-                    args=(swap.id, all_swap_ids),
+                    args=(all_swap_ids,),
                 )
                 st.caption(swap.plainReason)
 
