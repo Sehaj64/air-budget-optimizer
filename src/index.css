@@ -578,3 +578,18 @@ a:focus-visible {
     padding: 10px 14px;
   }
 }
+
+.skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  transform: translateY(calc(-100% - 1rem));
+  background: var(--ink);
+  color: white;
+  padding: 0.5rem 1rem;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
