@@ -931,7 +931,13 @@ with tab_charts:
             blk_rects = (
                 alt.Chart(df_out)
                 .mark_rect(opacity=0.88, color=blk_color, cornerRadius=3)
-                .encode(x="x:Q", x2="x2:Q", y="y:Q", y2="y2:Q", tooltip=["Activity"])
+                .encode(
+                    x="x:Q",
+                    x2="x2:Q",
+                    y=alt.Y("y:Q", title="PM2.5 (µg/m³)"),
+                    y2="y2:Q",
+                    tooltip=["Activity"],
+                )
             )
             layers.append(blk_rects)
 
@@ -1272,9 +1278,9 @@ with tab_arch:
 # Always-Visible Right Column: Conversational Assistant Chatbot
 with ws_right:
     with st.container(border=True):
-        ch_head_l, ch_head_r = st.columns([2.2, 1])
+        ch_head_l, ch_head_r = st.columns([2.0, 1.1])
         ch_head_l.markdown("### 💬 AirBudget Assistant Chatbot")
-        if ch_head_r.button("Clear Chat", width="stretch"):
+        if ch_head_r.button("Clear", width="stretch"):
             st.session_state.coach_history = []
             st.session_state.pending_coach_q = None
             st.rerun()
@@ -1300,10 +1306,10 @@ with ws_right:
 
         # Chat input form right inside the panel
         with st.form("coach_chat_form", clear_on_submit=True):
-            fc1, fc2 = st.columns([3.2, 1])
+            fc1, fc2 = st.columns([2.4, 1.1])
             typed_q = fc1.text_input(
                 "Ask assistant",
-                placeholder="Ask anything (e.g. balcony, mask, run, senior asthma)...",
+                placeholder="Ask anything (balcony, mask, senior)...",
                 label_visibility="collapsed",
             )
             send_clicked = fc2.form_submit_button("Send", type="primary", width="stretch")
