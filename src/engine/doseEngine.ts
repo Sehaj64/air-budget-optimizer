@@ -162,10 +162,12 @@ export function findCleanestWindow(
   maxHour = 21
 ): CleanestWindow {
   let bestStart = minHour;
-  let bestPm25 = Infinity;
-  let bestAqi = Infinity;
+  if (durationHours <= 0 || minHour + durationHours > maxHour + 0.001) {
+    throw new RangeError('Activity does not fit the search window');
+  }
+  let { avgPm25: bestPm25, avgAqi: bestAqi } = sampleWindowAir(hourly, minHour, durationHours);
 
-  for (let h = minHour; h <= maxHour - durationHours + 0.001; h += 0.5) {
+  for (let h = minHour + 0.5; h <= maxHour - durationHours + 0.001; h += 0.5) {
     const { avgPm25, avgAqi } = sampleWindowAir(hourly, h, durationHours);
     if (avgPm25 < bestPm25) {
       bestPm25 = avgPm25;
@@ -241,13 +243,13 @@ export function evaluateDailyAirBudget(
         const subBlock: ScheduleBlock = {
           ...orig,
           title: orig.indoorSubstituteTitle || `${orig.title} (Indoor Substitution)`,
-          startHour: cleanestWindow.startHour,
-          ventilationRateM3Hr: Number((orig.ventilationRateM3Hr * 0.72).toFixed(2)),
+          startHour: orig.startHour,
+          ventilationRateM3Hr: orig.ventilationRateM3Hr * 0.72,
           protectionMode: 'indoors_hepa',
         };
         const optComputed = computeBlockDose(subBlock, hourly);
-        optimizedBlocks.push(optComputed);
         const savings = Math.max(0, base.doseUg - optComputed.doseUg);
+        optimizedBlocks.push(savings > 0 ? optComputed : base);
         if (savings > 0) {
           swapOptions.push({
             id: `swap-${orig.id}`,
@@ -267,6 +269,10 @@ export function evaluateDailyAirBudget(
       }
 
       // Normal/high smog day: find cleanest daytime window (6 AM - 8 PM)
+      if (orig.durationHours > 14) {
+        optimizedBlocks.push(base);
+        continue;
+      }
       const bestWin = findCleanestWindow(hourly, orig.durationHours, 6, 20);
       const needsMaskInSevere = bestWin.avgPm25 > 160 && orig.protectionMode === 'none';
       const nextMode: ProtectionMode = needsMaskInSevere ? 'n95' : orig.protectionMode;
@@ -304,8 +310,9 @@ export function evaluateDailyAirBudget(
         // Check +-1 hour around commute to avoid peak rush spike while staying realistic
         const searchMin = Math.max(6, orig.startHour - 1);
         const searchMax = Math.min(22, orig.startHour + 1 + orig.durationHours);
-        const win = findCleanestWindow(hourly, orig.durationHours, searchMin, searchMax);
-        bestStart = win.startHour;
+        if (searchMin + orig.durationHours <= searchMax) {
+          bestStart = findCleanestWindow(hourly, orig.durationHours, searchMin, searchMax).startHour;
+        }
       }
 
       const maskedCommute: ScheduleBlock = {
