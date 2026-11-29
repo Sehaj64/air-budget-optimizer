@@ -470,6 +470,9 @@ with st.sidebar:
         st.session_state.daily_target = persona_map[selected_persona]["dailyBudgetTargetUg"]
         st.session_state.swaps_applied = False
         st.session_state.disabled_swaps = set()
+        for k in list(st.session_state.keys()):
+            if str(k).startswith("chk-"):
+                del st.session_state[k]
         st.rerun()
 
     st.session_state.daily_target = st.number_input(
@@ -627,14 +630,22 @@ if st.session_state.tour_step is not None:
             with b1:
                 if st.button("Prev", disabled=step == 1, width="stretch"):
                     st.session_state.tour_step = step - 1
-                    st.session_state.swaps_applied = st.session_state.tour_step >= 2
+                    sw_on = st.session_state.tour_step >= 2
+                    st.session_state.swaps_applied = sw_on
+                    st.session_state.disabled_swaps = set()
+                    for s in budget_result.swapOptions:
+                        st.session_state[f"chk-{s.id}"] = sw_on
                     st.rerun()
             with b2:
                 if step < 4:
                     if st.button("Next →", type="primary", width="stretch"):
                         next_step = step + 1
                         st.session_state.tour_step = next_step
-                        st.session_state.swaps_applied = next_step >= 2
+                        sw_on = next_step >= 2
+                        st.session_state.swaps_applied = sw_on
+                        st.session_state.disabled_swaps = set()
+                        for s in budget_result.swapOptions:
+                            st.session_state[f"chk-{s.id}"] = sw_on
                         if next_step == 3:
                             st.session_state.pending_coach_q = "Kya main shaam ko balcony khol sakta hoon?"
                         st.rerun()
@@ -746,10 +757,27 @@ with hero_left:
         if st.session_state.swaps_applied:
             st.session_state.swaps_applied = False
             st.session_state.disabled_swaps = set()
+            for s in budget_result.swapOptions:
+                st.session_state[f"chk-{s.id}"] = False
         else:
             st.session_state.swaps_applied = True
             st.session_state.disabled_swaps = set()
+            for s in budget_result.swapOptions:
+                st.session_state[f"chk-{s.id}"] = True
         st.rerun()
+
+
+def _on_swap_checkbox_toggle(swap_id: str, all_swap_ids: list[str]) -> None:
+    is_on = bool(st.session_state.get(f"chk-{swap_id}", False))
+    if is_on:
+        st.session_state.swaps_applied = True
+        st.session_state.disabled_swaps.discard(swap_id)
+    else:
+        st.session_state.disabled_swaps.add(swap_id)
+        if len(st.session_state.disabled_swaps) >= len(all_swap_ids):
+            st.session_state.swaps_applied = False
+            st.session_state.disabled_swaps = set()
+
 
 with hero_right:
     st.subheader(f"Recommended Schedule Swaps ({len(budget_result.swapOptions)})")
@@ -759,24 +787,20 @@ with hero_right:
             "Switch to Delhi (Live) or Severe >250 to test swaps."
         )
     else:
+        all_swap_ids = [s.id for s in budget_result.swapOptions]
         for swap in budget_result.swapOptions:
-            checked = st.session_state.swaps_applied and (swap.id not in st.session_state.disabled_swaps)
-            new_checked = st.checkbox(
+            chk_key = f"chk-{swap.id}"
+            if chk_key not in st.session_state:
+                st.session_state[chk_key] = st.session_state.swaps_applied and (
+                    swap.id not in st.session_state.disabled_swaps
+                )
+            st.checkbox(
                 f"**{swap.activityTitle}** · {swap.baselineDoseUg} → {swap.optimizedDoseUg} µg (−{swap.estimatedSavingsUg} µg)",
-                value=checked,
-                key=f"chk-{swap.id}",
+                key=chk_key,
+                on_change=_on_swap_checkbox_toggle,
+                args=(swap.id, all_swap_ids),
             )
             st.caption(swap.plainReason)
-            if new_checked != checked:
-                if new_checked:
-                    st.session_state.swaps_applied = True
-                    st.session_state.disabled_swaps.discard(swap.id)
-                else:
-                    st.session_state.disabled_swaps.add(swap.id)
-                    if len(st.session_state.disabled_swaps) >= len(budget_result.swapOptions):
-                        st.session_state.swaps_applied = False
-                        st.session_state.disabled_swaps = set()
-                st.rerun()
 
 st.divider()
 
